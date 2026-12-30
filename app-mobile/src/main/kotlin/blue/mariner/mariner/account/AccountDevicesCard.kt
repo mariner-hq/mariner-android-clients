@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
@@ -75,7 +77,8 @@ internal fun AccountDevicesCard(
                 color = MarinerPalette.OnSurfaceVariant
             )
         } else {
-            state.devices.forEach { device ->
+            state.devices.forEachIndexed { index, device ->
+                if (index > 0) HorizontalDivider(color = MarinerPalette.OutlineVariant)
                 val isBusy = device.id in state.busyDeviceIds
                 val others = state.devices.filter { it.id != device.id }
                 Column(
@@ -84,26 +87,27 @@ internal fun AccountDevicesCard(
                 ) {
                     Text(
                         text = device.displayName,
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         color = MarinerPalette.TextFoam
                     )
                     device.platformBrowserLabel?.let { metadata ->
                         Text(
                             text = metadata,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.TextMuted
                         )
                     }
                     Text(
                         text = listOf(device.lastActiveLabel, device.activeSessionsLabel)
                             .joinToString(stringResource(R.string.common_listSeparator)),
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                     if (isBusy) {
                         Text(
                             text = stringResource(R.string.account_deviceBusy),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.PortLight,
                             modifier = Modifier.semantics {
                                 liveRegion = LiveRegionMode.Polite
@@ -146,20 +150,20 @@ internal fun AccountDevicesCard(
                                 }
                             )
                         }
-                        val revokeDescription = stringResource(
-                            R.string.account_revokeDeviceDescription,
-                            device.displayName
-                        )
-                        MarinerSecondaryButton(
-                            text = stringResource(R.string.account_revokeDevice),
-                            onClick = { revokeTarget = device },
-                            enabled = !isBusy,
-                            destructive = true,
-                            modifier = Modifier.semantics {
-                                contentDescription = revokeDescription
-                            }
-                        )
                     }
+                    val revokeDescription = stringResource(
+                        R.string.account_revokeDeviceDescription,
+                        device.displayName
+                    )
+                    MarinerSecondaryButton(
+                        text = stringResource(R.string.account_revokeDevice),
+                        onClick = { revokeTarget = device },
+                        enabled = !isBusy,
+                        destructive = true,
+                        modifier = Modifier.semantics {
+                            contentDescription = revokeDescription
+                        }
+                    )
                 }
             }
         }

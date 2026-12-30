@@ -240,6 +240,25 @@ class WelcomeTourTest {
     }
 
     @Test
+    @Config(qualifiers = "de-w320dp-h568dp")
+    fun `compact tour places progress above the step and keeps next in view`() {
+        showTour()
+        val progress = composeRule.onNodeWithText(
+            context.getString(R.string.onboarding_stepOf, 1, 5)
+        )
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val step = composeRule.onNodeWithText(context.getString(R.string.onboarding_step1Title))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(progress.bottom < step.top)
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_next))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        composeRule.onNodeWithText(context.getString(R.string.onboarding_step2Title))
+            .assertIsDisplayed()
+    }
+
+    @Test
     @Config(qualifiers = "ar-w640dp-h320dp-land", fontScale = 2f)
     fun `advancing a scrolled Arabic tour reveals the next heading at double font size`() {
         showTour()

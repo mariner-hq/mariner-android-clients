@@ -7,14 +7,15 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -23,7 +24,6 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -63,8 +63,7 @@ internal fun PlaybackNextUpCard(
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
             if (nextUp.hasArtwork) {
                 val artworkDescription = stringResource(
@@ -88,9 +87,8 @@ internal fun PlaybackNextUpCard(
             }
             Text(
                 text = stringResource(R.string.playback_nextUpTitle),
-                style = MaterialTheme.typography.titleLarge,
-                color = MarinerPalette.OnSurface,
-                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.OnSurfaceVariant,
                 modifier = Modifier.semantics {
                     heading()
                     liveRegion = LiveRegionMode.Polite
@@ -98,23 +96,21 @@ internal fun PlaybackNextUpCard(
             )
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.PortLight,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.headlineSmall,
+                color = MarinerPalette.OnSurface
             )
             Text(
                 text = metadata,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
+                modifier = Modifier.padding(bottom = MarinerSpacing.sm)
             )
             remainingSeconds?.let { seconds ->
                 val countdownText = stringResource(R.string.playback_nextUpCountdown, seconds)
                 Text(
                     text = countdownText,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.PortLight,
-                    textAlign = TextAlign.Center,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MarinerPalette.PortLightForeground,
                     modifier = Modifier.semantics {
                         stateDescription = countdownText
                     }
@@ -122,10 +118,7 @@ internal fun PlaybackNextUpCard(
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(
-                    MarinerSpacing.sm,
-                    Alignment.CenterHorizontally
-                ),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
                 MarinerPrimaryButton(
@@ -134,17 +127,26 @@ internal fun PlaybackNextUpCard(
                     modifier = Modifier.semantics { contentDescription = playDescription }
                 )
                 MarinerSecondaryButton(
-                    text = stringResource(R.string.playback_replay),
-                    onClick = onReplay
-                )
-                MarinerSecondaryButton(
                     text = stringResource(R.string.playback_nextUpStay),
                     onClick = onDismiss
                 )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.playback_close),
-                    onClick = onClose
-                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            ) {
+                TextButton(
+                    onClick = onReplay,
+                    modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget)
+                ) {
+                    Text(stringResource(R.string.playback_replay), color = MarinerPalette.OnSurface)
+                }
+                TextButton(
+                    onClick = onClose,
+                    modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget)
+                ) {
+                    Text(stringResource(R.string.playback_close), color = MarinerPalette.OnSurface)
+                }
             }
         }
     }

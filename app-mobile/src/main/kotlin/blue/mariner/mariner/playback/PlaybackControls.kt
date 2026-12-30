@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -47,6 +48,7 @@ import androidx.compose.ui.semantics.setProgress
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconButton
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PlaybackJumpGlyph
 import blue.mariner.mariner.core.design.PlaybackSeekThumb
@@ -159,7 +161,7 @@ internal fun PlaybackControls(
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            val clock = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+            val clock = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum")
             Text(positionText, style = clock, color = media.content)
             Text(durationText, style = clock, color = media.mutedContent)
         }
@@ -280,8 +282,12 @@ private fun PlayPauseButton(
         modifier = buttonModifier.size(PLAY_PAUSE_SIZE),
         shape = CircleShape,
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = media.scrim.copy(alpha = 0.78f),
-            contentColor = media.content
+            containerColor = if (isPlaying) {
+                media.content.copy(alpha = 0.18f).compositeOver(media.backdrop)
+            } else {
+                MarinerPalette.PortLightActionContainer
+            },
+            contentColor = if (isPlaying) media.content else MarinerPalette.PortLightActionContent
         )
     ) {
         Icon(

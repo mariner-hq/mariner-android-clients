@@ -97,11 +97,11 @@ private fun StatTile(value: String, label: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.titleLarge,
-            color = MarinerPalette.PortLight
+            color = MarinerPalette.OnSurface
         )
         Text(
             text = label,
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MarinerPalette.TextMuted
         )
     }
@@ -136,7 +136,7 @@ private fun MonthlyChart(entries: List<AccountMonthlyStatUi>) {
                     )
                     Text(
                         text = entry.durationLabel,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.TextMuted
                     )
                 }

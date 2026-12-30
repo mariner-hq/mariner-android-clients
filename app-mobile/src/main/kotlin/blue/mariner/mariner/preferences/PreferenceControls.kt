@@ -1,15 +1,18 @@
 package blue.mariner.mariner.preferences
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
@@ -19,6 +22,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -46,9 +52,10 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
-import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToLong
 
@@ -66,56 +73,24 @@ internal fun PreferenceRowCard(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = MarinerSpacing.sm),
+            .padding(top = MarinerSpacing.md, bottom = MarinerSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        val stackReset = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+        val stacked = LocalDensity.current.fontScale >= LARGE_TEXT_SCALE
+        val toggle = row.isKnown && row.kind == "bool"
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.Top,
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            Column(
+            Text(
+                text = row.label,
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = row.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.TextFoam
-                )
-                row.hint?.let { hint ->
-                    Text(
-                        text = hint,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-                Text(
-                    text = row.sourceLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-                if (row.isBusy) {
-                    Text(
-                        text = stringResource(R.string.preferences_saving),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                    )
-                }
-                row.error?.let { error ->
-                    Text(
-                        text = error,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.Error,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                    )
-                }
-            }
-            if (!stackReset) PreferenceReset(row, onReset)
+                style = MaterialTheme.typography.titleMedium,
+                color = MarinerPalette.TextFoam
+            )
+            if (toggle && !stacked) PreferenceSwitch(row, onBooleanChange)
         }
-        if (stackReset) PreferenceReset(row, onReset)
         when {
             !row.isKnown -> row.displayValue?.let { value ->
                 Text(
@@ -124,10 +99,7 @@ internal fun PreferenceRowCard(
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            row.kind == "bool" -> PreferenceSwitch(
-                row = row,
-                onCheckedChange = onBooleanChange
-            )
+            toggle -> if (stacked) PreferenceSwitch(row, onBooleanChange)
             row.kind == "percent" || row.kind == "int" -> PreferenceSlider(
                 row = row,
                 onCommit = onNumberChange
@@ -145,45 +117,86 @@ internal fun PreferenceRowCard(
                 )
             }
         }
+        row.hint?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
+        }
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+            maxItemsInEachRow = if (stacked) 1 else 2
+        ) {
+            Text(
+                text = row.sourceLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.TextMuted
+            )
+            PreferenceReset(row, onReset)
+        }
+        if (row.isBusy) {
+            Text(
+                text = stringResource(R.string.preferences_saving),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.TextMuted,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
+        row.error?.let {
+            Text(
+                text = it,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.Error,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
+        }
     }
 }
 
 @Composable
 private fun PreferenceReset(row: PreferenceRowUi, onReset: () -> Unit) {
-    MarinerSecondaryButton(
-        text = stringResource(R.string.preferences_reset),
+    TextButton(
         onClick = onReset,
         enabled = !row.isBusy && !row.isDisabled,
-        modifier = Modifier.semantics { contentDescription = row.resetDescription }
-    )
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = MarinerPalette.accessibleContentFor(
+                MarinerPalette.SurfaceContainer,
+                MarinerPalette.OnSurface
+            ),
+            disabledContentColor = MarinerPalette.TextMuted
+        ),
+        modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget)
+            .semantics { contentDescription = row.resetDescription }
+    ) {
+        Text(
+            stringResource(R.string.preferences_reset),
+            style = MaterialTheme.typography.labelLarge
+        )
+    }
 }
 
 @Composable
 private fun PreferenceSwitch(row: PreferenceRowUi, onCheckedChange: (Boolean) -> Unit) {
     val checked = row.boolValue ?: false
     val enabled = !row.isBusy && !row.isDisabled
-    Box(
+    Switch(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        enabled = enabled,
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = MarinerSpacing.minTouchTarget),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Switch(
-            checked = checked,
-            onCheckedChange = onCheckedChange,
-            enabled = enabled,
-            modifier = Modifier
-                .heightIn(min = MarinerSpacing.minTouchTarget)
-                .semantics { contentDescription = row.label },
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = MarinerPalette.OnPrimary,
-                checkedTrackColor = MarinerPalette.Primary,
-                uncheckedThumbColor = MarinerPalette.OnSurfaceVariant,
-                uncheckedTrackColor = MarinerPalette.SurfaceContainerHigh,
-                uncheckedBorderColor = MarinerPalette.Outline
-            )
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .semantics { contentDescription = row.label },
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = MarinerPalette.OnPrimary,
+            checkedTrackColor = MarinerPalette.Primary,
+            uncheckedThumbColor = MarinerPalette.OnSurfaceVariant,
+            uncheckedTrackColor = MarinerPalette.SurfaceContainerHigh,
+            uncheckedBorderColor = MarinerPalette.Outline
         )
-    }
+    )
 }
 
 @Composable
@@ -284,8 +297,8 @@ private fun PreferenceSlider(row: PreferenceRowUi, onCommit: (Long) -> Unit) {
         }
         Text(
             text = valueText,
-            style = MaterialTheme.typography.bodySmall,
-            color = MarinerPalette.OnSurfaceVariant
+            style = MaterialTheme.typography.titleMedium,
+            color = MarinerPalette.OnSurface
         )
     }
 }
@@ -313,21 +326,39 @@ private fun PreferencePicker(row: PreferenceRowUi, onSelect: (String) -> Unit) {
                     stateDescription = current
                 },
             shape = RoundedCornerShape(MarinerRadius.medium),
-            color = MarinerPalette.SurfaceContainerHigh,
-            border = BorderStroke(
-                width = MarinerSpacing.xs / 2,
-                color = MarinerPalette.OutlineVariant
-            )
+            color = MarinerPalette.SurfaceContainerHigh
         ) {
-            Text(
-                text = current,
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (enabled) MarinerPalette.OnSurface else MarinerPalette.TextMuted,
+            Row(
                 modifier = Modifier.padding(
                     horizontal = MarinerSpacing.md,
                     vertical = MarinerSpacing.sm
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            ) {
+                val ink = MarinerPalette.accessibleContentFor(
+                    MarinerPalette.SurfaceContainerHigh,
+                    if (enabled) MarinerPalette.OnSurface else MarinerPalette.TextMuted
                 )
-            )
+                Text(
+                    text = current,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = ink,
+                    modifier = Modifier.weight(1f)
+                )
+                Canvas(Modifier.size(MarinerSpacing.lg)) {
+                    val tip = Offset(center.x, size.height * 0.7f)
+                    for (x in listOf(0.15f, 0.85f)) {
+                        drawLine(
+                            ink,
+                            Offset(size.width * x, size.height * 0.35f),
+                            tip,
+                            strokeWidth = MarinerSpacing.xs.toPx() / 2,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
         }
         DropdownMenu(
             expanded = expanded,
@@ -339,14 +370,25 @@ private fun PreferencePicker(row: PreferenceRowUi, onSelect: (String) -> Unit) {
                     text = {
                         Text(
                             text = option.label,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyLarge,
                             color = if (selected) {
-                                MarinerPalette.PortLight
+                                MarinerPalette.PortLightForeground
                             } else {
                                 MarinerPalette.OnSurface
                             },
                             textAlign = TextAlign.Start
                         )
+                    },
+                    trailingIcon = if (selected) {
+                        {
+                            MarinerIconGlyph(
+                                icon = MarinerIcon.Check,
+                                tint = MarinerPalette.PortLightForeground,
+                                modifier = Modifier.size(MarinerSpacing.xl)
+                            )
+                        }
+                    } else {
+                        null
                     },
                     onClick = {
                         expanded = false

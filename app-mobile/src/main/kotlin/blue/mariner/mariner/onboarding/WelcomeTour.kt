@@ -15,12 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
@@ -49,12 +45,10 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -64,7 +58,7 @@ import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.core.design.PortLightMark
+import blue.mariner.mariner.core.design.PortLightHorizon
 
 /** Modal full-screen host that hides and blocks the underlying screen while the tour is open. */
 @Composable
@@ -204,7 +198,8 @@ fun WelcomeTour(
     ) {
         BackHandler { handleBackOrFinish() }
         val scroll = key(progress.stepIndex) { rememberScrollState() }
-        val markSize = (LocalWindowInfo.current.containerDpSize.height / 6).coerceIn(
+        val height = LocalWindowInfo.current.containerDpSize.height
+        val markSize = (height / 9).coerceIn(
             MarinerSpacing.authMarkMinSize,
             MarinerSpacing.minTouchTarget * 2
         )
@@ -212,15 +207,12 @@ fun WelcomeTour(
             modifier = modifier
                 .fillMaxSize()
                 .semantics { paneTitle = tourTitle },
-            color = MarinerPalette.MaritimeOuter
+            color = MarinerPalette.Background
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .safeDrawingPadding()
-                    .wrapContentWidth()
-                    .widthIn(max = MarinerSpacing.authFormMaxWidth)
-                    .fillMaxWidth()
                     .focusRequester(focusRequester)
                     .focusable()
                     .onPreviewKeyEvent { event ->
@@ -240,140 +232,141 @@ fun WelcomeTour(
                         )
                         true
                     }
-                    .verticalScroll(scroll)
-                    .padding(MarinerSpacing.xl),
+                    .verticalScroll(scroll),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(
                     MarinerSpacing.lg,
                     Alignment.CenterVertically
                 )
             ) {
-                PortLightMark(
-                    modifier = Modifier.size(markSize),
+                PortLightHorizon(
+                    modifier = Modifier.height(
+                        (height / 3).coerceIn(markSize, MarinerSpacing.authBrandMaxWidth)
+                    ),
+                    markSize = markSize,
                     contentDescription = stringResource(R.string.app_name)
                 )
-                Text(
-                    text = stringResource(R.string.onboarding_title),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MarinerPalette.TextFoam,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Surface(
-                    shape = CircleShape,
-                    color = MarinerPalette.SurfaceContainerHigh
+                Column(
+                    modifier = Modifier.widthIn(max = MarinerSpacing.authFormMaxWidth)
+                        .fillMaxWidth()
+                        .padding(horizontal = MarinerSpacing.xl)
+                        .padding(bottom = MarinerSpacing.xl),
+                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
                 ) {
-                    Box(
-                        modifier = Modifier.size(MarinerSpacing.minTouchTarget),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
                     ) {
                         Text(
-                            text = progress.stepNumber.toString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MarinerPalette.PortLight
+                            text = tourTitle,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MarinerPalette.OnSurfaceVariant,
+                            modifier = Modifier.weight(1f).semantics { heading() }
+                        )
+                        Text(
+                            text = stepDescription,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MarinerPalette.TextMuted,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                     }
-                }
-                Text(
-                    text = current.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MarinerPalette.TextFoam,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() }
-                )
-                Text(
-                    text = current.body,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MarinerPalette.OnSurfaceVariant,
-                    textAlign = TextAlign.Center
-                )
-                Text(
-                    text = stepDescription,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.TextMuted,
-                    modifier = Modifier.semantics { contentDescription = stepDescription }
-                )
-                Row(
-                    modifier = Modifier.clearAndSetSemantics {},
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    repeat(progress.stepCount) { index ->
-                        val active = index == progress.stepIndex
-                        Box(
-                            modifier = Modifier
-                                .height(MarinerSpacing.sm)
-                                .width(if (active) MarinerSpacing.lg else MarinerSpacing.sm)
-                                .clip(RoundedCornerShape(MarinerRadius.xs))
-                                .background(
-                                    if (active) {
-                                        MarinerPalette.Accent
-                                    } else {
-                                        MarinerPalette.OutlineVariant
-                                    }
-                                )
-                        )
-                    }
-                }
-                if (saveFailed) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .semantics { liveRegion = LiveRegionMode.Polite },
-                        shape = RoundedCornerShape(MarinerRadius.medium),
-                        color = MarinerPalette.SurfaceContainerLow,
-                        border = BorderStroke(
-                            width = MarinerSpacing.xs / 2,
-                            color = MarinerPalette.Error
-                        )
+                    Row(
+                        modifier = Modifier.clearAndSetSemantics {},
+                        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column(
-                            modifier = Modifier.padding(MarinerSpacing.md),
-                            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.onboarding_saveError),
-                                style = MaterialTheme.typography.bodyMedium,
+                        repeat(progress.stepCount) { index ->
+                            val active = index == progress.stepIndex
+                            Box(
+                                modifier = Modifier
+                                    .height(MarinerSpacing.xs)
+                                    .weight(if (active) 2f else 1f)
+                                    .clip(RoundedCornerShape(MarinerRadius.xs))
+                                    .background(
+                                        if (active) {
+                                            MarinerPalette.Accent
+                                        } else {
+                                            MarinerPalette.OutlineVariant
+                                        }
+                                    )
+                            )
+                        }
+                    }
+                    Text(
+                        text = current.title,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MarinerPalette.TextFoam,
+                        modifier = Modifier.semantics { heading() }
+                    )
+                    Text(
+                        text = current.body,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MarinerPalette.OnSurfaceVariant
+                    )
+                    if (saveFailed) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .semantics { liveRegion = LiveRegionMode.Polite },
+                            shape = RoundedCornerShape(MarinerRadius.medium),
+                            color = MarinerPalette.SurfaceContainerLow,
+                            border = BorderStroke(
+                                width = MarinerSpacing.xs / 2,
                                 color = MarinerPalette.Error
                             )
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(MarinerSpacing.md),
+                                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.onboarding_saveError),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MarinerPalette.Error
+                                )
+                                MarinerSecondaryButton(
+                                    text = stringResource(R.string.common_tryAgain),
+                                    onClick = onRetrySave,
+                                    enabled = !isSaving
+                                )
+                            }
+                        }
+                    }
+                    MarinerPrimaryButton(
+                        text = stringResource(
+                            if (progress.isLastStep) {
+                                R.string.onboarding_done
+                            } else {
+                                R.string.onboarding_next
+                            }
+                        ),
+                        onClick = ::advance,
+                        enabled = !isSaving,
+                        loading = isSaving,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            MarinerSpacing.sm,
+                            Alignment.CenterHorizontally
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+                    ) {
+                        if (progress.stepIndex > 0) {
                             MarinerSecondaryButton(
-                                text = stringResource(R.string.common_tryAgain),
-                                onClick = onRetrySave,
+                                text = stringResource(R.string.onboarding_back),
+                                onClick = ::back,
                                 enabled = !isSaving
                             )
                         }
-                    }
-                }
-                MarinerPrimaryButton(
-                    text = stringResource(
-                        if (progress.isLastStep) {
-                            R.string.onboarding_done
-                        } else {
-                            R.string.onboarding_next
-                        }
-                    ),
-                    onClick = ::advance,
-                    enabled = !isSaving,
-                    loading = isSaving,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-                ) {
-                    if (progress.stepIndex > 0) {
                         MarinerSecondaryButton(
-                            text = stringResource(R.string.onboarding_back),
-                            onClick = ::back,
+                            text = stringResource(R.string.onboarding_skip),
+                            onClick = onFinish,
                             enabled = !isSaving
                         )
                     }
-                    MarinerSecondaryButton(
-                        text = stringResource(R.string.onboarding_skip),
-                        onClick = onFinish,
-                        enabled = !isSaving
-                    )
                 }
             }
         }

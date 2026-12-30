@@ -1,6 +1,5 @@
 package blue.mariner.mariner.account
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -47,33 +46,44 @@ internal fun AccountAdaptiveRow(
     }
 }
 
-/** Bordered account card with a localized heading and wrapping content. */
+/** A section heading stays outside its tonal group, as in Preferences. */
+@Composable
+internal fun AccountSection(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            color = MarinerPalette.TextFoam,
+            modifier = Modifier.semantics { heading() }
+        )
+        content()
+    }
+}
+
 @Composable
 internal fun AccountSectionCard(
     title: String,
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
-    ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    AccountSection(title, modifier) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(MarinerRadius.medium),
+            color = MarinerPalette.SurfaceContainer
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MarinerPalette.TextFoam,
-                modifier = Modifier.semantics { heading() }
+            Column(
+                modifier = Modifier.padding(MarinerSpacing.lg),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+                content = content
             )
-            content()
         }
     }
 }
@@ -100,7 +110,7 @@ internal fun AccountLoadingRow(text: String, description: String, modifier: Modi
 internal fun AccountStatusText(text: String, isError: Boolean, modifier: Modifier = Modifier) {
     Text(
         text = text,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
         color = if (isError) MarinerPalette.Error else MarinerPalette.PortLight,
         modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite }
     )

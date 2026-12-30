@@ -114,11 +114,11 @@ internal fun PlaybackSettingsSheet(
             if (!controlsEnabled) {
                 Text(
                     text = stringResource(R.string.playback_settingsUnavailable),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            if (!subtitlesOnly) PlaybackModeDetails(state = state)
+            if (!subtitlesOnly && !extras.available) PlaybackModeDetails(state = state)
             SubtitlesSection(
                 showHeading = !subtitlesOnly,
                 extras = extras,
@@ -134,12 +134,14 @@ internal fun PlaybackSettingsSheet(
             if (!subtitlesOnly) {
                 ChaptersSection(
                     chapters = extras.chapters,
+                    currentIndex = extras.currentChapterIndex,
                     controlsEnabled = controlsEnabled,
                     onSeekChapter = {
                         onSeekChapter(it)
                         onClose()
                     }
                 )
+                if (extras.available) PlaybackModeDetails(state = state)
             }
         }
     }
@@ -271,13 +273,14 @@ private fun SubtitlesSection(
         ) {
             MarinerIconGlyph(
                 icon = MarinerIcon.Subtitles,
-                tint = MarinerPalette.PortLightForeground,
+                tint = MarinerPalette.OnSurface,
                 modifier = Modifier.size(MarinerSpacing.xl)
             )
             Text(
                 stringResource(R.string.playback_subtitlesManage),
                 modifier = Modifier.padding(start = MarinerSpacing.sm),
-                color = MarinerPalette.PortLightForeground
+                color = MarinerPalette.OnSurface,
+                style = MaterialTheme.typography.titleMedium
             )
         }
     }
@@ -328,21 +331,31 @@ private fun SubtitleOptionRow(
         title = option.label,
         modifier = Modifier.trackStyle(option.selected),
         subtitle = metadata.ifEmpty { null },
-        trailingText = trailing,
+        trailingText = trailing.takeIf { option.selectable },
         enabled = clickable,
         onClick = if (clickable) onSelect else null
     )
+    if (!option.selectable && trailing != null) {
+        Text(
+            trailing,
+            modifier = Modifier.padding(horizontal = MarinerSpacing.sm),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MarinerPalette.OnSurfaceVariant
+        )
+    }
 }
 
 @Composable
 private fun Modifier.trackStyle(active: Boolean): Modifier {
-    val color = if (active) {
-        MarinerPalette.PortLight.copy(alpha = 0.14f)
+    val highlight = if (active) {
+        background(
+            MarinerPalette.PortLight.copy(alpha = 0.14f),
+            RoundedCornerShape(MarinerRadius.medium)
+        )
     } else {
-        MarinerPalette.SurfaceContainer
+        this
     }
-    return background(color, RoundedCornerShape(MarinerRadius.medium))
-        .semantics { selected = active }
+    return highlight.semantics { selected = active }
 }
 
 @Composable
@@ -356,6 +369,7 @@ private fun sourceLabel(source: String): String? = when (source.trim().lowercase
 @Composable
 private fun ChaptersSection(
     chapters: PlaybackChaptersUi,
+    currentIndex: Int,
     controlsEnabled: Boolean,
     onSeekChapter: (Int) -> Unit
 ) {
@@ -405,6 +419,17 @@ private fun ChaptersSection(
                             ?: stringResource(R.string.playback_chapterNumber, index + 1)
                         MarinerListRow(
                             title = title,
+                            modifier = Modifier.trackStyle(index == currentIndex),
+                            leadingContent = if (index == currentIndex) {
+                                {
+                                    MarinerIconGlyph(
+                                        MarinerIcon.Play,
+                                        tint = MarinerPalette.PortLightForeground
+                                    )
+                                }
+                            } else {
+                                null
+                            },
                             trailingText = formatPlaybackTime(chapter.startMs),
                             enabled = controlsEnabled,
                             onClick = if (controlsEnabled) {

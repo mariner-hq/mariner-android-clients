@@ -30,6 +30,8 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
@@ -173,18 +175,16 @@ fun AccountScreen(
                     onChangeAvatar = onOpenAvatarPicker
                 )
             }
-            AccountSectionCard(title = stringResource(R.string.account_preferences)) {
-                val preferencesDescription = stringResource(
-                    R.string.account_preferencesDescription
-                )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.account_preferences),
-                    onClick = onOpenPreferences,
-                    modifier = Modifier.semantics {
-                        contentDescription = preferencesDescription
-                    }
-                )
-            }
+            val preferencesDescription = stringResource(R.string.account_preferencesDescription)
+            MarinerPrimaryButton(
+                text = stringResource(R.string.account_preferences),
+                leadingIcon = MarinerIcon.Settings,
+                onClick = onOpenPreferences,
+                modifier = Modifier.fillMaxWidth().semantics {
+                    contentDescription = preferencesDescription
+                }
+            )
+            state.profile?.let { AccountProfileDetails(it) }
             if (state.theme.visible) {
                 AccountAppearanceCard(
                     theme = state.theme,
@@ -228,12 +228,12 @@ fun AccountScreen(
                 onRetry = onRetrySessions,
                 onRevoke = onRevokeSession
             )
-            AccountSectionCard(title = stringResource(R.string.account_helpTitle)) {
+            AccountSection(title = stringResource(R.string.account_helpTitle)) {
                 val replayDescription = stringResource(R.string.account_helpReplayDescription)
                 MarinerSecondaryButton(
                     text = stringResource(R.string.account_helpReplay),
                     onClick = onReplayTour,
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.fillMaxWidth().semantics {
                         contentDescription = replayDescription
                     }
                 )

@@ -1,25 +1,35 @@
 package blue.mariner.mariner.tv.playback
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconGlyph
+import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PlaybackStatusCard
 import blue.mariner.mariner.core.design.playbackMediaColors
@@ -28,7 +38,6 @@ import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
 import blue.mariner.mariner.tv.components.TvErrorState
-import blue.mariner.mariner.tv.components.TvNoticeBanner
 
 @Composable
 internal fun TvPlaybackHeader(
@@ -54,7 +63,8 @@ internal fun TvPlaybackHeader(
             ) {
                 Text(
                     text = state.title.ifBlank { stringResource(R.string.tvPlayback_title) },
-                    style = MaterialTheme.typography.headlineSmall,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
                     color = media.content,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -68,13 +78,14 @@ internal fun TvPlaybackHeader(
                                 R.string.tvPlayback_modeDirect
                             }
                         ),
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = media.mutedContent
                     )
                 }
             }
             TvMediaButton(
                 label = stringResource(R.string.tvPlayback_closePlayer),
+                visibleLabel = stringResource(R.string.tvCommon_close),
                 onClick = onClose,
                 modifier = Modifier.focusRequester(closeFocus)
             ) { tint ->
@@ -82,7 +93,12 @@ internal fun TvPlaybackHeader(
             }
         }
         if (state.isFallback) {
-            TvNoticeBanner(message = stringResource(R.string.tvPlayback_fallbackNotice))
+            Text(
+                stringResource(R.string.tvPlayback_fallbackNotice),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyLarge,
+                color = media.content
+            )
         }
     }
 }
@@ -94,11 +110,15 @@ internal fun TvPlaybackStatus(
     onReplay: () -> Unit,
     onRetry: () -> Unit
 ) {
-    val media = playbackMediaColors()
+    val panel = Modifier.widthIn(max = MarinerSpacing.maxContentWidth)
+        .background(MarinerPalette.SurfaceContainerLow, RoundedCornerShape(MarinerRadius.large))
+        .verticalScroll(rememberScrollState())
+        .padding(MarinerSpacing.md)
     when (phase) {
         TvPlaybackUiPhase.Idle -> Unit
         TvPlaybackUiPhase.Loading -> PlaybackStatusCard(
             message = stringResource(R.string.tvPlayback_loading),
+            compact = true,
             loadingDescription = stringResource(R.string.tvPlayback_loadingAccessibility)
         )
         TvPlaybackUiPhase.Buffering -> PlaybackStatusCard(
@@ -107,19 +127,22 @@ internal fun TvPlaybackStatus(
             compact = true
         )
         TvPlaybackUiPhase.Ended -> Column(
-            modifier = Modifier.padding(MarinerSpacing.lg),
+            modifier = panel.padding(MarinerSpacing.lg),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
             Text(
                 text = stringResource(R.string.tvPlayback_ended),
                 style = MaterialTheme.typography.titleLarge,
-                color = media.content
+                modifier = Modifier.semantics { heading() },
+                textAlign = TextAlign.Center,
+                color = MarinerPalette.OnSurface
             )
             Text(
                 text = stringResource(R.string.tvPlayback_endedMessage),
-                style = MaterialTheme.typography.bodyMedium,
-                color = media.mutedContent
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                color = MarinerPalette.OnSurfaceVariant
             )
             TvActionButton(
                 text = stringResource(R.string.tvPlayback_replay),
@@ -128,6 +151,7 @@ internal fun TvPlaybackStatus(
             )
         }
         is TvPlaybackUiPhase.Failed -> TvErrorState(
+            modifier = panel,
             title = stringResource(R.string.tvPlayback_errorTitle),
             message = phase.message,
             onRetry = onRetry

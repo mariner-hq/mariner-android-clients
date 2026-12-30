@@ -27,7 +27,7 @@ internal fun AccountSignOutSection(
     var confirmationOpen by remember(fence) { mutableStateOf(false) }
     var submitted by remember(fence) { mutableStateOf(false) }
     val accountReady = fence != null
-    AccountSectionCard(
+    AccountSection(
         title = stringResource(R.string.account_signOutSectionTitle),
         modifier = modifier
     ) {

@@ -69,6 +69,34 @@ class AccountAdaptiveTest {
     )
 
     @Test
+    @Config(qualifiers = "de-w320dp-h568dp")
+    fun `preferences fit above the profile details on a compact phone`() {
+        render()
+        val preferences = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.account_preferencesDescription)
+        ).target().fetchSemanticsNode().boundsInRoot
+        val details = composeRule.onNodeWithText(context.getString(R.string.account_profile))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(preferences.bottom <= details.top)
+    }
+
+    @Test
+    @Config(qualifiers = "w480dp-h2000dp")
+    fun `device revocation occupies a separate line from routine actions`() {
+        val devices = listOf(
+            accountDeviceUi(context, name = "Phone"),
+            accountDeviceUi(context, id = "other", name = "Tablet")
+        )
+        render(loadedAccountState(context, devices = devices))
+        fun action(description: Int) = composeRule.onNodeWithContentDescription(
+            context.getString(description, "Phone")
+        ).performScrollTo().target().fetchSemanticsNode().boundsInRoot
+        val revoke = action(R.string.account_revokeDeviceDescription)
+        assertTrue(action(R.string.account_mergeDeviceDescription).bottom < revoke.top)
+        assertTrue(action(R.string.account_renameDeviceDescription).bottom < revoke.top)
+    }
+
+    @Test
     @Config(qualifiers = "de-w320dp-h640dp", fontScale = 2f)
     fun `German refresh does not crowd the account heading at double text size`() {
         var refreshes = 0
