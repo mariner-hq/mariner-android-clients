@@ -41,6 +41,84 @@ class ScopedDownloadFileTransportTest {
     private val root get() = files.root
 
     @Test
+    fun `original uses scoped item route and only the supplied staging file`() = offlineServerTest {
+        val request = transportRequest(session).copy(isOriginal = true, itemId = "item/1")
+        val destination = File(root, "stage.bin")
+        for (code in listOf(200, 206)) {
+            val response = MockResponse.Builder()
+                .code(code)
+                .addHeader("Content-Disposition", "attachment; filename=\"untrusted.mkv\"")
+                .body("a\u0000é")
+            if (code == 206) response.addHeader("Content-Range", "bytes 0-3/4")
+            server.enqueue(response.build())
+            val progress = mutableListOf<DownloadTransferProgress>()
+            val written = ScopedDownloadFileTransport(gateway).download(request, destination) {
+                progress.add(it)
+            }
+            assertEquals(4L, written)
+            assertArrayEquals("a\u0000é".toByteArray(), destination.readBytes())
+            assertEquals(listOf(destination), root.listFiles()?.toList())
+            assertEquals(4L, progress.last().doneBytes)
+            assertEquals(4L, progress.last().totalBytes)
+            assertEquals(100.0, progress.last().percent ?: 0.0, 0.0)
+            val recorded = server.awaitRequest()
+            assertEquals("GET", recorded.method)
+            assertEquals("/api/v1/items/item%2F1/download/original", recorded.target)
+            assertEquals("Bearer session-token", recorded.headers["Authorization"])
+            assertEquals("device-token", recorded.headers["X-Mariner-Device"])
+            assertEquals("fr-CA", recorded.headers["Accept-Language"])
+        }
+    }
+
+    @Test
+    fun `original rejects incomplete ranges and truncated bytes`() = offlineServerTest {
+        val destination = File(root, "original.bin")
+        val request = transportRequest(session, expected = 4).copy(isOriginal = true)
+        val invalid = ScopedDownloadFileTransport.ERROR_INVALID_RESPONSE
+        val mismatch = OfflineDownloadErrorCodes.SIZE_MISMATCH
+        fun partial(body: String, range: String) =
+            MockResponse.Builder().code(206).body(body).addHeader("Content-Range", range)
+
+        val responses = listOf(
+            MockResponse.Builder().body("") to invalid,
+            MockResponse.Builder().body("abc") to mismatch,
+            MockResponse.Builder().chunkedBody("abc", 2) to mismatch,
+            MockResponse.Builder().chunkedBody("abcde", 2) to mismatch,
+            MockResponse.Builder().code(206).body("abcd") to invalid,
+            partial("abcd", "bytes 0-3/*") to invalid,
+            partial("abcd", "bytes 0-2/4") to invalid,
+            partial("bcd", "bytes 1-3/4") to invalid,
+            partial("abc", "bytes 0-3/4") to mismatch
+        )
+        for ((response, code) in responses) {
+            server.enqueue(response.build())
+            val error = rejected(destination, request)
+            assertEquals(code, error.errorCode)
+            assertFalse(error.retryable)
+            assertFalse(destination.exists())
+        }
+    }
+
+    @Test
+    fun `missing and restricted originals fail without exposing paths or falling back`() =
+        offlineServerTest {
+            val request = transportRequest(session).copy(isOriginal = true)
+            val destination = File(root, "original.bin")
+            for (status in listOf(403, 404, 422)) {
+                val body = """{"message":"/private/session-token"}"""
+                server.enqueue(offlineJsonResponse(status, body))
+                val error = rejected(destination, request)
+                assertEquals("http_$status", error.message)
+                assertFalse(error.retryable)
+                assertEquals(null, error.cause)
+                assertFalse(destination.exists())
+                assertEquals("/api/v1/items/item-1/download/original", server.awaitRequest().target)
+            }
+            assertEquals(3, server.requestCount)
+            assertEquals(0, gateway.unauthorizedCalls)
+        }
+
+    @Test
     fun `streams file with progress and scoped headers`() = offlineServerTest {
         val body = "x".repeat(20_000)
         server.enqueue(
@@ -304,6 +382,14 @@ class ScopedDownloadFileTransportTest {
 
     @Test
     fun `cancellation cancels the blocked request and removes staging bytes`() = offlineServerTest {
+        cancelBlockedTransfer(transportRequest(session, expected = 8))
+        cancelBlockedTransfer(transportRequest(session, expected = 8).copy(isOriginal = true))
+        assertEquals(2, server.requestCount)
+    }
+
+    private suspend fun OfflineServerFixture.cancelBlockedTransfer(
+        request: DownloadTransportRequest
+    ) {
         server.enqueue(
             MockResponse.Builder()
                 .body("part")
@@ -315,7 +401,7 @@ class ScopedDownloadFileTransportTest {
         val staged = CompletableDeferred<Unit>()
         val job = launch(Dispatchers.Default) {
             ScopedDownloadFileTransport(gateway, progressIntervalBytes = 1L).download(
-                transportRequest(session, expected = 8),
+                request,
                 destination
             ) { progress ->
                 if (progress.doneBytes == 4L) staged.complete(Unit)
@@ -327,7 +413,6 @@ class ScopedDownloadFileTransportTest {
         withTimeout(3_000) { job.cancelAndJoin() }
         assertTrue(job.isCancelled)
         assertFalse(destination.exists())
-        assertEquals(1, server.requestCount)
     }
 
     @Test
@@ -345,6 +430,12 @@ class ScopedDownloadFileTransportTest {
             val invalidId = rejected(destination, request.copy(downloadId = "../secret"))
             assertEquals(ScopedDownloadFileTransport.ERROR_INVALID_REQUEST, invalidId.errorCode)
             assertFalse(invalidId.retryable)
+
+            val original = request.copy(isOriginal = true)
+            val invalidItem = rejected(destination, original.copy(itemId = "../secret"))
+            assertEquals(ScopedDownloadFileTransport.ERROR_INVALID_REQUEST, invalidItem.errorCode)
+            val wrongAccount = rejected(destination, original.copy(accountId = "other"))
+            assertEquals(OfflineDownloadErrorCodes.SESSION_INACTIVE, wrongAccount.errorCode)
 
             gateway.sessionState.value = null
             val signedOut = rejected(destination, request)
