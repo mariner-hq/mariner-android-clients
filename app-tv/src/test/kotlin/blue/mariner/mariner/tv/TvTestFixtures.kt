@@ -41,6 +41,7 @@ import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.playback.TvPlaybackChanges
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackEngine
 import blue.mariner.mariner.tv.playback.TvPlaybackTicker
@@ -707,7 +708,8 @@ internal fun createTvPlaybackViewModel(
     ticker: FakeTvPlaybackTicker = FakeTvPlaybackTicker(),
     capabilities: PlaybackCapabilities = PlaybackCapabilities(),
     timing: TvPlaybackTiming = testTvPlaybackTiming(),
-    clientSessionId: String = "client-session-1"
+    clientSessionId: String = "client-session-1",
+    changes: TvPlaybackChanges = TvPlaybackChanges()
 ): TvPlaybackViewModel = TvPlaybackViewModel(
     gateway = gateway,
     sessionGateway = sessionGateway,
@@ -717,7 +719,8 @@ internal fun createTvPlaybackViewModel(
     ticker = ticker,
     clientSessionIdProvider = TvPlaybackClientSessionIdProvider { clientSessionId },
     timing = timing,
-    context = context
+    context = context,
+    changes = changes
 )
 
 class TvTestFixturesTest {

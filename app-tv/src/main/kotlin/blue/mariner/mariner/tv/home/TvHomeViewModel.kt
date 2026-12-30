@@ -9,6 +9,7 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
+import blue.mariner.mariner.tv.playback.TvPlaybackChanges
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.expireSession
 import blue.mariner.mariner.tv.session.observeProfileAndOwner
@@ -31,13 +32,15 @@ class TvHomeViewModel @Inject constructor(
     private val sessionGateway: SessionGateway,
     private val mapper: TvHomeMapper,
     private val errorMessages: TvErrorMessages,
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    private val playback: TvPlaybackChanges = TvPlaybackChanges()
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(TvHomeUiState())
     val uiState: StateFlow<TvHomeUiState> = mutableState.asStateFlow()
 
     private var observedAccount: SessionSignOutFence? = null
     private var loadJob: Job? = null
+    private var loadedThrough: TvPlaybackChanges.Change? = null
 
     init {
         viewModelScope.launch {
@@ -48,6 +51,18 @@ class TvHomeViewModel @Inject constructor(
     fun refresh() = startLoad()
 
     fun retry() = startLoad()
+
+    internal suspend fun observePlaybackChanges() {
+        playback.changes.collect { change ->
+            if (change == null || change.account != observedAccount || change === loadedThrough) {
+                return@collect
+            }
+            // A request started before the final save can still return stale progress.
+            loadJob?.join()
+            val latest = playback.changes.value ?: return@collect
+            if (latest.account == observedAccount && latest !== loadedThrough) startLoad()
+        }
+    }
 
     private fun onSessionChanged(session: Session?, account: SessionSignOutFence?) {
         if (account == observedAccount) {
@@ -74,6 +89,7 @@ class TvHomeViewModel @Inject constructor(
         val fence = observedAccount ?: return
         if (fence != sessionGateway.currentSignOutFence()) return
         if (loadJob?.isActive == true) return
+        loadedThrough = playback.changes.value
         val previous = mutableState.value.state
         val loaded = previous as? TvHomeState.Loaded
         if (loaded != null) {
