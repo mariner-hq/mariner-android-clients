@@ -45,8 +45,8 @@ internal data class DetailActionSpec(
 )
 
 /**
- * Adaptive secondary action grid shared by detail screens. Actions are quiet,
- * icon-led tonal tiles grouped in balanced rows: the last partial row expands
+ * Adaptive secondary action grid shared by detail screens. Actions share
+ * one tonal surface in balanced rows: the last partial row expands
  * evenly instead of leaving a stranded cell. Large text collapses to full-width
  * rows so every label wraps completely without overflow.
  */
@@ -62,20 +62,21 @@ internal fun DetailActionGrid(
     Column(
         modifier = modifier
             .fillMaxWidth()
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .background(MarinerPalette.SurfaceContainerLow)
             .testTag("item-detail-actions"),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
         actions.chunked(safeColumns).forEach { rowActions ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                val cellWeight = safeColumns.toFloat() / rowActions.size
                 rowActions.forEach { action ->
                     DetailActionCell(
                         action = action,
                         stacked = stacked,
-                        modifier = Modifier.weight(cellWeight)
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }
@@ -94,16 +95,6 @@ private fun DetailActionCell(
     } else {
         MarinerPalette.TextMuted
     }
-    val containerColor = if (action.enabled) {
-        MarinerPalette.SurfaceContainerLow
-    } else {
-        MarinerPalette.SurfaceContainerLowest
-    }
-    val glyphContainerColor = if (action.enabled) {
-        MarinerPalette.SurfaceContainerHigh
-    } else {
-        MarinerPalette.SurfaceContainerLow
-    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -113,7 +104,6 @@ private fun DetailActionCell(
                 .fillMaxWidth()
                 .heightIn(min = MarinerSpacing.minTouchTarget)
                 .clip(RoundedCornerShape(MarinerRadius.medium))
-                .background(containerColor)
                 .clickable(
                     enabled = action.enabled,
                     role = Role.Button,
@@ -123,7 +113,7 @@ private fun DetailActionCell(
                     contentDescription = action.contentDescription
                 }
                 .padding(
-                    horizontal = MarinerSpacing.sm,
+                    horizontal = if (stacked) MarinerSpacing.md else MarinerSpacing.xs,
                     vertical = MarinerSpacing.sm
                 ),
             contentAlignment = if (stacked) Alignment.CenterStart else Alignment.Center
@@ -134,11 +124,7 @@ private fun DetailActionCell(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
                 ) {
-                    DetailActionGlyph(
-                        action = action,
-                        containerColor = glyphContainerColor,
-                        contentColor = contentColor
-                    )
+                    DetailActionGlyph(action, contentColor)
                     Text(
                         text = action.text,
                         style = MaterialTheme.typography.labelLarge,
@@ -152,14 +138,10 @@ private fun DetailActionCell(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
                 ) {
-                    DetailActionGlyph(
-                        action = action,
-                        containerColor = glyphContainerColor,
-                        contentColor = contentColor
-                    )
+                    DetailActionGlyph(action, contentColor)
                     Text(
                         text = action.text,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = contentColor,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
@@ -170,9 +152,9 @@ private fun DetailActionCell(
         action.errorMessage?.let { message ->
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.Error,
-                modifier = Modifier.semantics {
+                modifier = Modifier.padding(MarinerSpacing.sm).semantics {
                     liveRegion = LiveRegionMode.Polite
                 }
             )
@@ -181,32 +163,23 @@ private fun DetailActionCell(
 }
 
 @Composable
-private fun DetailActionGlyph(
-    action: DetailActionSpec,
-    containerColor: Color,
-    contentColor: Color
-) {
-    Box(
-        modifier = Modifier
-            .size(MarinerSpacing.xxl + MarinerSpacing.sm)
-            .clip(RoundedCornerShape(MarinerRadius.small))
-            .background(containerColor),
-        contentAlignment = Alignment.Center
-    ) {
-        if (action.busy) {
-            CircularProgressIndicator(
-                modifier = Modifier
-                    .size(MarinerSpacing.xl)
-                    .clearAndSetSemantics {},
-                color = contentColor,
-                strokeWidth = MarinerSpacing.xs / 2
-            )
-        } else {
-            MarinerIconGlyph(
-                icon = action.icon,
-                modifier = Modifier.size(MarinerSpacing.xl),
-                tint = contentColor
-            )
-        }
+private fun DetailActionGlyph(action: DetailActionSpec, contentColor: Color) {
+    val size = Modifier.size(MarinerSpacing.xl)
+    if (action.busy) {
+        CircularProgressIndicator(
+            modifier = size.clearAndSetSemantics {},
+            color = contentColor,
+            strokeWidth = MarinerSpacing.xs / 2
+        )
+    } else {
+        MarinerIconGlyph(
+            icon = action.icon,
+            modifier = size,
+            tint = if (action.icon == MarinerIcon.FavoriteFilled) {
+                MarinerPalette.Accent
+            } else {
+                contentColor
+            }
+        )
     }
 }

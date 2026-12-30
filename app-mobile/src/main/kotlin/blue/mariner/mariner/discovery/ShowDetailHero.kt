@@ -10,8 +10,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
-import blue.mariner.mariner.core.design.MarinerIcon
-import blue.mariner.mariner.core.design.MarinerPrimaryButton
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.discovery.DetailLayoutMetrics as Metrics
 
 /** Artwork-first show hero with the shared adaptive identity and action layout. */
@@ -41,10 +40,9 @@ internal fun ShowDetailHero(
                 R.string.detail_addToCollectionDescription,
                 displayTitle
             )
-            MarinerPrimaryButton(
+            MarinerSecondaryButton(
                 text = stringResource(R.string.detail_addToCollection),
                 onClick = { addToCollection(detail.id, detail.title) },
-                leadingIcon = MarinerIcon.Collections,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("show-detail-addToCollection")
@@ -76,7 +74,7 @@ internal fun ShowDetailHero(
                     viewportWidth = viewportWidth,
                     stacked = stackedIdentity,
                     sideBySide = sideBySide,
-                    eyebrow = stringResource(R.string.detail_tvShow),
+                    eyebrow = if (compact) null else stringResource(R.string.detail_tvShow),
                     compact = compact,
                     modifier = Modifier.fillMaxWidth(),
                     testTagPrefix = "show-detail"

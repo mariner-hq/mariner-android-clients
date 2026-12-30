@@ -1,15 +1,24 @@
 package blue.mariner.mariner.discovery
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.pressKey
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTypography
@@ -27,6 +36,31 @@ import org.robolectric.annotation.GraphicsMode
 internal class ItemDetailGeometryTest : DetailVisualFixture() {
     private fun actionBounds(label: Int) =
         composeRule.onNodeWithText(context.getString(label)).targetBounds()
+
+    @Test
+    @Config(qualifiers = "en-w960dp-h600dp")
+    fun `keyboard moves from play to secondary tools and back to play`() {
+        val plays = mutableListOf<String>()
+        val keyboard = object : InputModeManager {
+            override val inputMode = InputMode.Keyboard
+
+            override fun requestInputMode(inputMode: InputMode) = inputMode == InputMode.Keyboard
+        }
+        val detail = detailUi("Arrival", "A linguist meets visitors.")
+        renderDetail(fontScale = 1f, rtl = false) {
+            CompositionLocalProvider(LocalInputModeManager provides keyboard) {
+                ItemWithActions(detail, onPlay = { id, _ -> plays += id })
+            }
+        }
+        val play = composeRule.onNodeWithTag("item-detail-play")
+        composeRule.onRoot().performKeyInput { pressKey(Key.Tab) }
+        play.assertIsFocused().performKeyInput { pressKey(Key.Tab) }
+        composeRule.onNodeWithText(context.getString(R.string.detail_download))
+            .assertIsFocused()
+            .performKeyInput { pressKey(Key.DirectionUp) }
+        play.assertIsFocused().performKeyInput { pressKey(Key.Enter) }
+        assertEquals(listOf("item-1"), plays)
+    }
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
