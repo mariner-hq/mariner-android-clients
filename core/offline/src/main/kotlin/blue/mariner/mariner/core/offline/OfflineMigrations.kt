@@ -5,6 +5,14 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** Forward migrations preserving every existing v1 offline row. */
 object OfflineMigrations {
+    val MIGRATION_4_5: Migration = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL(
+                "ALTER TABLE offline_downloads ADD COLUMN isOriginal INTEGER NOT NULL DEFAULT 0"
+            )
+        }
+    }
+
     // Legacy resume points have no evidence of an unacknowledged mutation.
     val MIGRATION_3_4: Migration = object : Migration(3, 4) {
         override fun migrate(db: SupportSQLiteDatabase) {

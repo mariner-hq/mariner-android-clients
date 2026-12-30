@@ -32,7 +32,7 @@ class OfflineMigrationTest {
     }
 
     @Test
-    fun `version 1 rows survive migrations to version 4 with additive defaults`() = runTest {
+    fun `version 1 rows survive migrations to version 5 with additive defaults`() = runTest {
         createVersionOneDatabase()
 
         val database = openMigratedDatabase()
@@ -63,6 +63,7 @@ class OfflineMigrationTest {
             assertEquals("", ready.deliveredMode)
             assertEquals("", ready.subtitleTrackId)
             assertFalse(ready.remoteCleanupPending)
+            assertFalse(ready.isOriginal)
             assertNull(ready.expiresAt)
             assertNull(ready.readyAt)
             assertNull(ready.deletionRequestedAt)
@@ -77,7 +78,7 @@ class OfflineMigrationTest {
             assertNull(
                 database.playbackState().find("server-a", "account-1", "item-1")
             )
-            assertEquals(4, database.openHelper.readableDatabase.version)
+            assertEquals(5, database.openHelper.readableDatabase.version)
             assertTrue(database.playbackHistory().pending("server-a", "account-1").isEmpty())
 
             val root = Files.createTempDirectory("offline-migration").toFile()
@@ -140,7 +141,7 @@ class OfflineMigrationTest {
     }
 
     @Test
-    fun `version 2 rows and purge markers survive migration to version 4`() = runTest {
+    fun `version 2 rows and purge markers survive migration to version 5`() = runTest {
         createVersionTwoDatabase()
 
         val database = openMigratedDatabase()
@@ -157,12 +158,14 @@ class OfflineMigrationTest {
             assertEquals("", row.deliveredMode)
             assertEquals("", row.subtitleTrackId)
             assertFalse(row.remoteCleanupPending)
+            assertFalse(row.isOriginal)
+            assertEquals("item-1/media-download-legacy.mp4", row.relativePath)
             val marker = requireNotNull(
                 database.purgeRequests().find("server-a", "account-1")
             )
             assertFalse(marker.remoteCleanupPending)
             assertTrue(marker.localCleanupPending)
-            assertEquals(4, database.openHelper.readableDatabase.version)
+            assertEquals(5, database.openHelper.readableDatabase.version)
             assertTrue(database.playbackHistory().pending("server-a", "account-1").isEmpty())
             assertNull(database.playbackState().find("server-a", "account-1", "item-1"))
         } finally {

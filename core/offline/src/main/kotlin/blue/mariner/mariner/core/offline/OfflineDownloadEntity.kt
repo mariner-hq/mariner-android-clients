@@ -73,5 +73,7 @@ data class OfflineDownloadEntity(
     @ColumnInfo(defaultValue = "''")
     val subtitleTrackId: String = "",
     @ColumnInfo(defaultValue = "0")
-    val remoteCleanupPending: Boolean = false
+    val remoteCleanupPending: Boolean = false,
+    @ColumnInfo(defaultValue = "0")
+    val isOriginal: Boolean = false
 )

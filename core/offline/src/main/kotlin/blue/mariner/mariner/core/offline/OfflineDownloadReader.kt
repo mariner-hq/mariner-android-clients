@@ -76,7 +76,8 @@ internal class OfflineDownloadReader(
             file = file,
             sizeBytes = file.length(),
             expiresAt = row.expiresAt,
-            resume = playbackStates.find(row.serverKey, row.accountId, row.itemId)
+            resume = playbackStates.find(row.serverKey, row.accountId, row.itemId),
+            isOriginal = row.isOriginal
         )
     }
 

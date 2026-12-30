@@ -10,7 +10,8 @@ data class DownloadTransportRequest(
     val itemId: String,
     val downloadId: String,
     val container: String,
-    val expectedSizeBytes: Long = 0
+    val expectedSizeBytes: Long = 0,
+    val isOriginal: Boolean = false
 )
 
 /** Progress emitted while bytes stream into a staging file. */

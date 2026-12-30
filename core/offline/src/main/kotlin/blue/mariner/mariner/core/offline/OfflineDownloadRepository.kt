@@ -126,6 +126,10 @@ class OfflineDownloadRepository(
     suspend fun upsertServerDownload(metadata: OfflineDownloadMetadata): OfflineDownloadEntity? =
         sync.upsertServerDownload(metadata)
 
+    /** Reserve the item for an original. Only schedule work when this returns a row. */
+    suspend fun enqueueOriginal(metadata: OfflineDownloadMetadata): OfflineDownloadEntity? =
+        sync.enqueueOriginal(metadata)
+
     suspend fun updateProgress(
         serverKey: String,
         accountId: String,
@@ -167,14 +171,16 @@ class OfflineDownloadRepository(
         itemId: String,
         localState: DownloadLocalState,
         error: String? = null,
-        expiresAt: Long? = null
+        expiresAt: Long? = null,
+        expectedDownloadId: String? = null
     ): OfflineDownloadEntity? = sync.updateLocalState(
         serverKey,
         accountId,
         itemId,
         localState,
         error,
-        expiresAt
+        expiresAt,
+        expectedDownloadId = expectedDownloadId
     )
 
     internal suspend fun prepareRetry(request: DownloadWorkRequest) {
@@ -241,11 +247,11 @@ class OfflineDownloadRepository(
         cleaner: OfflineRemoteDownloadCleaner? = null
     ): OfflineDeleteOutcome = deleteMatchingDownload(serverKey, accountId, itemId, cleaner, null)
 
-    internal suspend fun deleteMatchingDownload(
+    suspend fun deleteMatchingDownload(
         serverKey: String,
         accountId: String,
         itemId: String,
-        cleaner: OfflineRemoteDownloadCleaner?,
+        cleaner: OfflineRemoteDownloadCleaner? = null,
         downloadId: String?
     ): OfflineDeleteOutcome = withContext(ioDispatcher) {
         maintenance.deleteItem(serverKey, accountId, itemId, cleaner, downloadId)
