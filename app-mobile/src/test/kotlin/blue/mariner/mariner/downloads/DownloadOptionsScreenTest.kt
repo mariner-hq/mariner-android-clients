@@ -7,6 +7,7 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
@@ -16,6 +17,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
 import blue.mariner.mariner.visual.captureContent
@@ -67,6 +69,20 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
                 )
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h512dp")
+    fun `prepared download stays fully visible while reviewing format on a small phone`() {
+        showOptions(loaded())
+        val submit = text(R.string.downloads_optionsSubmit)
+        val initial = submit.assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode().boundsInRoot
+        text(R.string.downloads_optionsCodecs).performScrollTo().assertIsDisplayed()
+        assertEquals(initial, submit.fetchSemanticsNode().boundsInRoot)
+        submit.clickTouchTarget()
+        assertEquals(1, submits)
     }
 
     @Test

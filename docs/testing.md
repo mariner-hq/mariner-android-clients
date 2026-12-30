@@ -663,7 +663,8 @@ that crosses the cap.
   that Home refreshes once for the current viewer and preserves focus.
 - `DownloadOptionsScreenTest` verifies that the prepared and original labels
   and their checked states share an Android accessibility node. It changes
-  the selection through both platform and Compose actions.
+  the selection through both platform and Compose actions. A 360dp phone
+  test checks that Start download stays visible as the format list scrolls.
 - `OriginalDownloadGatewayTest` checks original selection against fresh options,
   local cancellation, retry and deletion, and preservation across empty and
   competing server preparation lists.

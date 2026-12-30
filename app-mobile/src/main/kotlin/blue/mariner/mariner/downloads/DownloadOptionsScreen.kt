@@ -1,6 +1,7 @@
 package blue.mariner.mariner.downloads
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -122,6 +124,58 @@ private fun DownloadOptionsLoaded(
     modifier: Modifier = Modifier
 ) {
     val displayTitle = state.title.trim().ifEmpty { stringResource(R.string.detail_untitled) }
+    BoxWithConstraints(modifier) {
+        // Keep warnings and recovery messages in reading order with their action.
+        val pinSubmit = options.mode == DownloadMode.Prepared &&
+            options.hasPrepared &&
+            state.existing == null &&
+            state.queued == null &&
+            !state.pendingPurge &&
+            state.submitError == null &&
+            LocalDensity.current.fontScale < 1.5f &&
+            maxHeight >= MarinerSpacing.minTouchTarget * 6
+        Column(Modifier.fillMaxSize()) {
+            DownloadOptionsBody(
+                state = state,
+                options = options,
+                displayTitle = displayTitle,
+                onOpenDownloads = onOpenDownloads,
+                onSelectMode = onSelectMode,
+                onSelectTier = onSelectTier,
+                onSelectCodec = onSelectCodec,
+                onSubmit = onSubmit,
+                pinSubmit = pinSubmit,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+            if (pinSubmit) {
+                DownloadSubmit(
+                    displayTitle = displayTitle,
+                    original = false,
+                    submitting = state.isSubmitting,
+                    onSubmit = onSubmit,
+                    modifier = Modifier.padding(
+                        horizontal = MarinerSpacing.lg,
+                        vertical = MarinerSpacing.sm
+                    )
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadOptionsBody(
+    state: DownloadOptionsUiState,
+    options: DownloadOptionsContent,
+    displayTitle: String,
+    onOpenDownloads: () -> Unit,
+    onSelectMode: (DownloadMode) -> Unit,
+    onSelectTier: (String) -> Unit,
+    onSelectCodec: (String) -> Unit,
+    onSubmit: () -> Unit,
+    pinSubmit: Boolean,
+    modifier: Modifier
+) {
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
@@ -170,6 +224,7 @@ private fun DownloadOptionsLoaded(
                         onSelectMode = onSelectMode,
                         onSelectTier = onSelectTier,
                         onSelectCodec = onSelectCodec,
+                        pinSubmit = pinSubmit,
                         onSubmit = onSubmit
                     )
                 } else {
@@ -223,6 +278,7 @@ private fun DownloadOptionsForm(
     onSelectMode: (DownloadMode) -> Unit,
     onSelectTier: (String) -> Unit,
     onSelectCodec: (String) -> Unit,
+    pinSubmit: Boolean,
     onSubmit: () -> Unit
 ) {
     Column(
@@ -282,25 +338,34 @@ private fun DownloadOptionsForm(
                 onRetry = onSubmit
             )
         }
-        val submitDescription = stringResource(
-            if (original) {
-                R.string.downloads_saveOriginalDescription
-            } else {
-                R.string.downloads_optionsSubmitDescription
-            },
-            displayTitle
-        )
-        MarinerPrimaryButton(
-            text = stringResource(
-                if (original) R.string.downloads_saveOriginal else R.string.downloads_optionsSubmit
-            ),
-            onClick = onSubmit,
-            enabled = !state.isSubmitting,
-            loading = state.isSubmitting,
-            useBrandAccent = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .semantics { contentDescription = submitDescription }
-        )
+        if (!pinSubmit) DownloadSubmit(displayTitle, original, state.isSubmitting, onSubmit)
     }
+}
+
+@Composable
+private fun DownloadSubmit(
+    displayTitle: String,
+    original: Boolean,
+    submitting: Boolean,
+    onSubmit: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val submitDescription = stringResource(
+        if (original) {
+            R.string.downloads_saveOriginalDescription
+        } else {
+            R.string.downloads_optionsSubmitDescription
+        },
+        displayTitle
+    )
+    MarinerPrimaryButton(
+        text = stringResource(
+            if (original) R.string.downloads_saveOriginal else R.string.downloads_optionsSubmit
+        ),
+        onClick = onSubmit,
+        enabled = !submitting,
+        loading = submitting,
+        useBrandAccent = true,
+        modifier = modifier.fillMaxWidth().semantics { contentDescription = submitDescription }
+    )
 }
