@@ -3,9 +3,15 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
+import blue.mariner.mariner.offline.OfflinePlaybackSync
+import blue.mariner.mariner.offline.SessionLifecycleCoordinator
+import blue.mariner.mariner.offline.awaitRequest
 import blue.mariner.mariner.offline.connectedGatewayTest
+import blue.mariner.mariner.offline.offlineJsonResponse
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -13,6 +19,72 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PlaybackProgressSyncLocalTest {
+    @Test
+    fun `unknown duration keeps a local position until a valid checkpoint can be queued`() =
+        connectedGatewayTest { server, session, key ->
+            seedReadyCopy(key, "item", "d", byteArrayOf(1))
+            val account = requireNotNull(sessionGateway.currentSignOutFence())
+            val playback = SessionPlaybackGateway(sessionGateway, gateway)
+            val sync = PlaybackProgressSync(playback, { it == account }, { error("Offline") })
+            sync.reset("item", account)
+            val resolver = PlaybackAttemptResolver(playback, PlaybackCapabilities(), sync)
+            resolver.resolve("item", null, PlaybackPreferences()) { true }
+            suspend fun save(duration: Long, position: Long = 12_500L) {
+                sync.save(
+                    this,
+                    "item",
+                    position,
+                    duration,
+                    PlaybackProgressTrigger.Final,
+                    { true },
+                    account,
+                    local = true
+                )?.join()
+            }
+            save(0L)
+            save(0L, 0L)
+            val resume = requireNotNull(gateway.localResume(session, "item"))
+            assertEquals(12.5, resume.positionSeconds, 0.0)
+            assertNull(resume.durationSeconds)
+            val reopened = resolver.resolve("item", null, PlaybackPreferences()) { true }
+            assertEquals(12_500L, reopened?.resumeMs)
+            val outbox = repository.playbackOutbox
+            assertTrue(outbox.pending(key.serverKey, key.accountId).isEmpty())
+            assertTrue(playbackScheduler.enqueued.isEmpty())
+            save(160_083L)
+            assertEquals(1, outbox.pending(key.serverKey, key.accountId).size)
+            assertEquals(0, server.requestCount)
+            assertEquals(1, playbackScheduler.enqueued.size)
+            val fields = """"viewer_id":"user-1","version":1,"transport_read_only":true"""
+            server.enqueue(
+                offlineJsonResponse(
+                    200,
+                    """{$fields,"state":null,"revision":0,"outcome":"current"}"""
+                )
+            )
+            server.enqueue(
+                offlineJsonResponse(
+                    200,
+                    """{$fields,"revision":1,"outcome":"applied","state":{
+                        "media_item_id":"item","position_seconds":12.5,"duration_seconds":160.083,
+                        "completed":false,"updated_at":12}}"""
+                )
+            )
+            val delivery = OfflinePlaybackSync(
+                sessionGateway,
+                repository,
+                SessionLifecycleCoordinator(sessionGateway, lifecycle)
+            )
+            assertFalse(delivery.run(key, refresh = false))
+            assertEquals("GET", server.awaitRequest().method)
+            val put = server.awaitRequest()
+            assertEquals("PUT", put.method)
+            val payload = requireNotNull(put.body).utf8()
+            assertTrue(payload.contains("\"position_seconds\":12.5"))
+            assertTrue(payload.contains("\"duration_seconds\":160.083"))
+            assertTrue(outbox.pending(key.serverKey, key.accountId).isEmpty())
+        }
+
     @Test
     fun `local launch captures revision before first save without any network`() =
         connectedGatewayTest { server, session, key ->

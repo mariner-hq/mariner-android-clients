@@ -203,6 +203,37 @@ class PlaybackLocalPlaybackTest {
     }
 
     @Test
+    fun `close with unknown duration retains local position without completing`() = runTest {
+        val file = Files.createTempFile("offline-copy", ".mp4").toFile()
+        try {
+            file.writeBytes(byteArrayOf(1))
+            val gateway = FakePlaybackGateway()
+            gateway.localCopyHandler = { itemId -> sampleLocalCopy(file = file, itemId = itemId) }
+            val engine = FakePlaybackEngine()
+            val player = mainDispatcherRule.createPlaybackViewModel(
+                context,
+                gateway = gateway,
+                engine = engine
+            )
+            player.load("item-1", "Arrival")
+            awaitCondition { engine.prepares.size == 1 }
+            engine.duration = 0L
+            engine.emit(PlaybackEngineEvent.Ready)
+            player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+            engine.positionMs = 12_500L
+            player.close()
+            awaitCondition { gateway.saveLocalResumeRequests.isNotEmpty() }
+            val saved = gateway.saveLocalResumeRequests.last()
+            assertEquals(12.5, saved.positionSeconds, 0.0)
+            assertNull(saved.durationSeconds)
+            assertFalse(saved.completed)
+            assertTrue(gateway.updateRequests.isEmpty())
+        } finally {
+            file.delete()
+        }
+    }
+
+    @Test
     fun `local progress persists across close and restart without network`() = runTest {
         val file = Files.createTempFile("offline-copy", ".mp4").toFile()
         try {
