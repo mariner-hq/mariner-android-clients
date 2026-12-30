@@ -25,6 +25,8 @@ The [release guide](docs/release.md) covers APK verification and distribution.
 - Mobile and TV sign-in use the latest password edit when you press Done or
   Enter immediately after typing. Clearing the field and quickly retyping
   preserves the new input.
+- Fixed a date conversion that marked new downloads as expired. Refreshing
+  Downloads now schedules valid copies that previously showed a 1970 date.
 - Mobile persistent navigation finish: compact phones use a floating inset
   tonal bottom capsule with deliberate breathing room and a true capsule
   selection highlight in the elevated highest surface tone, and tablets at

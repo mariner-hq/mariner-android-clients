@@ -686,6 +686,12 @@ locally, falls back online when a
 copy is missing/expired/deleted, and releases access on sign-out/account
 switch/purge.
 
+`OfflineDownloadMetadataMapper` converts server expiry from Unix seconds to
+milliseconds before Room storage, scheduling and display. A missing deadline
+or the server's never-expire sentinel means unlimited lifetime. Refreshing
+Downloads replaces stale deadlines and requeues eligible copies previously
+marked expired.
+
 Room saves local progress and pending updates atomically. Migration leaves
 existing resume rows local. Download refresh records the server revision;
 without a known revision, only an untouched server history (revision zero)

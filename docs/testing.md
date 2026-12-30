@@ -638,6 +638,9 @@ that crosses the cap.
   must trigger a fresh room read without repeating the control. A late failure
   after the room ends must not restart recovery. Transport tests cancel after
   headers before caller resumption.
+- `DownloadExpiryTest` checks server timestamps in seconds against the device
+  clock in milliseconds. It covers the last valid millisecond, the expiry
+  boundary, unlimited lifetime, displayed dates and recovery on refresh.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,
