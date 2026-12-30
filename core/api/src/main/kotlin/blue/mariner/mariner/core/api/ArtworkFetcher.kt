@@ -60,8 +60,10 @@ internal class ArtworkFetcher(
             }
             var response: Response? = null
             val outcome = try {
-                val opened = withContext(Dispatchers.IO) { call.execute() }
-                response = opened
+                val opened = withContext(Dispatchers.IO) {
+                    // Cancellation can discard the result on return to the caller.
+                    call.execute().also { response = it }
+                }
                 when (opened.code) {
                     200 -> readImage(opened, maxBytes)
                     404 -> ArtworkFetchResult.Missing
