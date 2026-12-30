@@ -55,6 +55,42 @@ class DiscoveryNavigationViewModelTest {
     }
 
     @Test
+    fun `search and library restore independent directory paths and back history`() {
+        val paths = listOf(
+            DiscoveryDestination.Genres to DiscoveryDestination.GenreDetail("g/1", "Drama"),
+            DiscoveryDestination.People to DiscoveryDestination.PersonDetail("p/1", "أحمد"),
+            DiscoveryDestination.Collections to
+                DiscoveryDestination.CollectionDetail("c/1", "Family | Films")
+        )
+        paths.forEach { (directory, detail) ->
+            val handle = SavedStateHandle()
+            val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+            navigation.navigate(directory)
+            navigation.openDirectoryDetail(detail)
+            val library = listOf(DiscoveryDestination.Library, directory, detail)
+            assertEquals(library, navigation.uiState.value.backStack)
+            navigation.openInTab(PrimaryDestination.Search, directory)
+            navigation.openDirectoryDetail(detail)
+            val search = listOf(DiscoveryDestination.Search, directory, detail)
+            assertEquals(search, navigation.uiState.value.backStack)
+
+            val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+            assertEquals(PrimaryDestination.Search, restored.uiState.value.selected)
+            assertEquals(search, restored.uiState.value.backStack)
+            assertTrue(restored.back())
+            assertEquals(directory, restored.uiState.value.current)
+            assertTrue(restored.back())
+            assertEquals(DiscoveryDestination.Search, restored.uiState.value.current)
+            restored.selectTab(PrimaryDestination.Library)
+            assertEquals(library, restored.uiState.value.backStack)
+            assertTrue(restored.back())
+            assertEquals(directory, restored.uiState.value.current)
+            assertTrue(restored.back())
+            assertEquals(DiscoveryDestination.Library, restored.uiState.value.current)
+        }
+    }
+
+    @Test
     fun `starts at Home with five primary roots and navigates on the owning tab`() = runTest {
         val viewModel = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
         val initial = viewModel.uiState.value

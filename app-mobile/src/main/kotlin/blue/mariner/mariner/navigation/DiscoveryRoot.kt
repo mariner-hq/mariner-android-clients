@@ -43,6 +43,15 @@ import blue.mariner.mariner.smartplaylists.SmartPlaylistEditorRoute
 import blue.mariner.mariner.smartplaylists.SmartPlaylistsRoute
 import blue.mariner.mariner.subtitles.SubtitleManagementRoute
 
+/** Search shares Library directories, but owns its drill-down and Back history. */
+internal fun DiscoveryNavigationViewModel.openDirectoryDetail(detail: DiscoveryDestination) {
+    if (uiState.value.selected == PrimaryDestination.Search) {
+        openInTab(PrimaryDestination.Search, detail)
+    } else {
+        navigate(detail)
+    }
+}
+
 /** Auth-safe discovery navigation shell hosting Home, browse, detail and search destinations. */
 @Composable
 fun DiscoveryRoot(
@@ -281,7 +290,7 @@ fun DiscoveryRoot(
                     navigationViewModel.navigate(DiscoveryDestination.ShowDetail(showId))
                 },
                 onOpenPerson = { personId, personName ->
-                    navigationViewModel.navigate(
+                    navigationViewModel.openDirectoryDetail(
                         DiscoveryDestination.PersonDetail(personId, personName)
                     )
                 },
@@ -318,7 +327,7 @@ fun DiscoveryRoot(
             DiscoveryDestination.Collections -> CollectionsRoute(
                 onBack = { navigationViewModel.back() },
                 onOpenCollection = { collectionId, name ->
-                    navigationViewModel.navigate(
+                    navigationViewModel.openDirectoryDetail(
                         DiscoveryDestination.CollectionDetail(collectionId, name)
                     )
                 }
@@ -386,7 +395,7 @@ fun DiscoveryRoot(
             DiscoveryDestination.Genres -> GenresRoute(
                 onBack = { navigationViewModel.back() },
                 onOpenGenre = { genreId, name ->
-                    navigationViewModel.navigate(
+                    navigationViewModel.openDirectoryDetail(
                         DiscoveryDestination.GenreDetail(genreId, name)
                     )
                 }
@@ -405,7 +414,7 @@ fun DiscoveryRoot(
             DiscoveryDestination.People -> PeopleRoute(
                 onBack = { navigationViewModel.back() },
                 onOpenPerson = { personId, name ->
-                    navigationViewModel.navigate(
+                    navigationViewModel.openDirectoryDetail(
                         DiscoveryDestination.PersonDetail(personId, name)
                     )
                 }
