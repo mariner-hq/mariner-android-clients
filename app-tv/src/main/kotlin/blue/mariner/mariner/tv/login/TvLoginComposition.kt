@@ -55,12 +55,11 @@ internal fun TvLoginComposition(
                     formPlaceable.width
                 var x = horizontalPadding +
                     ((innerWidth - totalWidth) / 2).coerceAtLeast(0)
-                val y = ((height - contentHeight) / 2).coerceAtLeast(verticalPadding)
                 brandPlaceable?.let { placeable ->
-                    placeable.placeRelative(x, y)
+                    placeable.placeRelative(x, (height - placeable.height) / 2)
                     x += placeable.width + sectionSpacing
                 }
-                formPlaceable.placeRelative(x, y)
+                formPlaceable.placeRelative(x, (height - formPlaceable.height) / 2)
             }
         } else {
             val sectionSpacing = if (brandPlaceable != null) {

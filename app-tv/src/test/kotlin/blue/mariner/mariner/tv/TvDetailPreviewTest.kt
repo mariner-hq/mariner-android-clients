@@ -336,6 +336,24 @@ class TvDetailPreviewTest {
     }
 
     @Test
+    @Config(qualifiers = "w960dp-h540dp", fontScale = 2f)
+    fun `enlarged episode keeps Play in the safe area`() {
+        val base = itemState()
+        val state = TvItemDetailState.Loaded(
+            base.detail.copy(episodeNumber = 3L, title = "The Quiet Signal")
+        )
+        renderPreview { DetailTestScreen(state) }
+        capturePreview("tv_episode_detail_960x540_200.png", 960, 540)
+        composeRule.onNodeWithText(requireNotNull(state.detail.overview)).assertIsDisplayed()
+        assertInsideTvSafeCrop(
+            "Play",
+            composeRule.onNodeWithText(context.getString(R.string.tvDetail_play))
+                .getUnclippedBoundsInRoot(),
+            fivePercentSafeCrop(composeRule.onRoot().getUnclippedBoundsInRoot())
+        )
+    }
+
+    @Test
     fun `renders populated 1280x720 LTR show detail preview`() {
         val state = showState()
         renderPreview { DetailTestScreen(state) }

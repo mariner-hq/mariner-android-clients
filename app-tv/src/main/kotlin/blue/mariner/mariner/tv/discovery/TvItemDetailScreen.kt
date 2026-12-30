@@ -222,7 +222,11 @@ private fun ItemDetailLoaded(
             it.label == runtimeLabel ||
             it.label == contentRatingLabel
     }
-    var overviewOverflowed by remember(detail.id) { mutableStateOf(false) }
+    // The full synopsis follows the hero directly. If it overflows, show it
+    // there once and re-evaluate when the text or its available space changes.
+    var overviewOverflowed by remember(detail, frame, LocalDensity.current) {
+        mutableStateOf(false)
+    }
     val overview = detail.overview?.trim()?.takeIf(String::isNotEmpty)
     LaunchedEffect(detail.id, detail.missing) {
         if (!detail.missing) {
@@ -251,6 +255,7 @@ private fun ItemDetailLoaded(
                     detail = detail,
                     frame = frame,
                     playFocus = playFocus,
+                    overview = overview.takeUnless { overviewOverflowed },
                     onOverviewOverflow = { overviewOverflowed = it },
                     onPlay = onPlay
                 )
@@ -264,6 +269,7 @@ private fun ItemDetailHero(
     detail: TvItemDetailUi,
     frame: TvDetailFrameMetrics,
     playFocus: FocusRequester,
+    overview: String?,
     onOverviewOverflow: (Boolean) -> Unit,
     onPlay: (itemId: String, title: String) -> Unit
 ) {
@@ -302,7 +308,7 @@ private fun ItemDetailHero(
             },
             metadataLine = metadataLine,
             genres = detail.genres,
-            overview = detail.overview,
+            overview = overview,
             onOverviewOverflow = onOverviewOverflow,
             posterPath = detail.posterPath,
             backdropPath = detail.backdropPath

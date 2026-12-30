@@ -45,12 +45,11 @@ internal data class TvDetailLayoutMetrics(
     val seasonPosterHeight: Dp
         get() = seasonPosterWidth * POSTER_ASPECT
     val episodeArtworkWidth: Dp
-        get() = spacing.shelfCardWidth * EPISODE_ARTWORK_WIDTH_FRACTION
+        get() = if (isLargeText) spacing.shelfCardWidth * 0.75f else spacing.shelfCardWidth
 
     companion object {
         private const val POSTER_WIDTH_FRACTION = 0.5f
         private const val SEASON_POSTER_WIDTH_FRACTION = 0.40f
-        private const val EPISODE_ARTWORK_WIDTH_FRACTION = 0.62f
         private const val POSTER_ASPECT = 1.5f
 
         fun resolve(viewportHeight: Dp, fontScale: Float): TvDetailLayoutMetrics {
@@ -93,7 +92,9 @@ internal data class TvDetailFrameMetrics(
     val bottomSafe: Dp
 ) {
     companion object {
-        private const val HERO_COPY_WIDTH_FRACTION = 0.46f
+        // Includes the optional poster. At 5% overscan the reading edge sits
+        // at 68% of the stage, inside the protected part of the scrim.
+        private const val HERO_COPY_WIDTH_FRACTION = 0.70f
 
         fun resolve(viewportWidth: Dp, viewportHeight: Dp, fontScale: Float): TvDetailFrameMetrics {
             val layout = TvDetailLayoutMetrics.resolve(viewportHeight, fontScale)

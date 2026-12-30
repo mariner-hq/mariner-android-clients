@@ -157,6 +157,7 @@ private fun LibrariesContent(
         is TvLibrariesState.Loaded -> TvBrowseGrid(
             cards = state.libraries,
             identity = TvLibraryUi::id,
+            expandPair = true,
             minimumWidth = MarinerSpacing.minTouchTarget * 5,
             emptyTitle = stringResource(R.string.tvBrowse_emptyLibrariesTitle),
             emptyMessage = stringResource(R.string.tvBrowse_emptyLibrariesMessage),

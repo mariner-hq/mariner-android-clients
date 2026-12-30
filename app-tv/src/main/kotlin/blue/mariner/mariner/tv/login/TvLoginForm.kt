@@ -55,7 +55,7 @@ internal fun TvLoginForm(
     fieldGeometry: TvLoginFieldGeometry
 ) {
     val verticalSpacing = when {
-        layout.imeVisible && state.errorMessage != null -> MarinerSpacing.xs
+        (layout.imeVisible || layout.isLargeText) && state.errorMessage != null -> MarinerSpacing.xs
         layout.imeVisible || layout.isLargeText -> MarinerSpacing.sm
         else -> MarinerSpacing.md
     }
@@ -66,7 +66,11 @@ internal fun TvLoginForm(
         if (!layout.imeVisible) {
             Text(
                 text = stringResource(R.string.tvLogin_title),
-                style = MaterialTheme.typography.headlineMedium,
+                style = if (layout.isLargeText) {
+                    MaterialTheme.typography.titleLarge
+                } else {
+                    MaterialTheme.typography.headlineMedium
+                },
                 color = MarinerPalette.TextFoam,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -102,7 +106,7 @@ internal fun TvLoginForm(
                 onSubmit = onSubmit
             )
         }
-        if (!layout.imeVisible) {
+        if (!layout.imeVisible && !layout.isSplit) {
             TvLoginPrivacyNote(modifier = Modifier.fillMaxWidth())
         }
     }
@@ -208,6 +212,7 @@ private fun TvLoginCredentialsStep(
                     serverAddress = summaryAddress,
                     enabled = !state.isSubmitting,
                     focusRequester = focus.changeServer,
+                    compact = !imeVisible && state.errorMessage != null,
                     onChangeServer = onChangeServer
                 )
             }

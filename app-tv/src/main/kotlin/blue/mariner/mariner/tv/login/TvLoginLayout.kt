@@ -7,7 +7,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 /**
  * Measured 10-foot split metrics for TV sign-in. A wide landscape viewport
  * places a concise brand column beside a bounded form column; narrow, tall,
- * large-text or keyboard-open viewports fall back to one bounded column
+ * or keyboard-open viewports fall back to one bounded column
  * without stretching the form.
  */
 internal data class TvLoginLayout(
@@ -23,7 +23,7 @@ internal data class TvLoginLayout(
 ) {
     companion object {
         const val LARGE_TEXT_SCALE_THRESHOLD = 1.3f
-        const val BRAND_HEIGHT_FACTOR = 2.65f
+        const val BRAND_HEIGHT_FACTOR = 1.85f
         private const val BRAND_MAX_WIDTH_FACTOR = 1f
         private const val BRAND_WIDTH_FRACTION = 0.38f
         private const val MARK_HEIGHT_FRACTION = 0.24f
@@ -44,7 +44,7 @@ internal data class TvLoginLayout(
             val verticalMargin = if (imeVisible) {
                 MarinerSpacing.md
             } else {
-                MarinerSpacing.xxl
+                maxOf(MarinerSpacing.xxl, height * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION)
             }
             val sectionSpacing = MarinerSpacing.xxl * 2
             val safeWidth = if (width.value > 0f) {

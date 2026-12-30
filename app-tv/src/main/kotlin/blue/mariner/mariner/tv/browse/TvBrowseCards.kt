@@ -1,9 +1,12 @@
 package blue.mariner.mariner.tv.browse
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -21,11 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import blue.mariner.mariner.core.design.MarinerIconGlyph
+import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -43,8 +49,6 @@ import blue.mariner.mariner.tv.discovery.dedupeKey
 
 @Composable
 internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    val kind = TvLibraryKind.from(library.type)
-    val accent = MarinerPalette.PortLightForeground
     TvFocusableSurface(
         onClick = onClick,
         onClickLabel = stringResource(R.string.tvHome_openLibrary, library.name),
@@ -53,43 +57,87 @@ internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, on
         idleBorder = null,
         shape = RoundedCornerShape(MarinerRadius.medium)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.12f), accent.copy(alpha = 0f))
-                    )
-                )
-                .padding(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-        ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = MarinerSpacing.lg),
-                contentAlignment = Alignment.Center
+        Column(Modifier.fillMaxWidth()) {
+            LibraryCover(library)
+            Column(
+                modifier = Modifier.padding(
+                    start = MarinerSpacing.xl,
+                    end = MarinerSpacing.xl,
+                    bottom = MarinerSpacing.lg
+                ),
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
             ) {
-                MarinerIconGlyph(
-                    icon = kind.icon,
-                    contentDescription = library.typeLabel.takeUnless {
-                        it.equals(library.name, ignoreCase = true)
-                    },
-                    tint = accent,
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                Text(
+                    library.countLabel,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant
+                )
+                Text(
+                    library.name,
+                    minLines = 2,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MarinerPalette.OnSurface
                 )
             }
-            Text(
-                library.name,
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.titleLarge,
-                color = MarinerPalette.OnSurface
+        }
+    }
+}
+
+/** Reuse this session's decoded Home art without scheduling a single new load. */
+@Composable
+private fun LibraryCover(library: TvLibraryUi) {
+    val kind = TvLibraryKind.from(library.type)
+    val loader = MarinerImageLoader.Shared
+    val cover = if (loader.namespace != null) {
+        library.coverCandidates.firstNotNullOfOrNull { path ->
+            loader.cachedImage(path) ?: loader.cachedImage(path, MarinerImageRendition.Backdrop)
+        }
+    } else {
+        null
+    }
+    val base = MarinerPalette.SurfaceContainer
+    Box(Modifier.fillMaxWidth().aspectRatio(2f)) {
+        if (cover != null) {
+            Image(
+                bitmap = cover,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
             )
-            Text(
-                library.countLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.OnSurfaceVariant
+        } else {
+            val tint = when (kind) {
+                TvLibraryKind.Movies -> MarinerPalette.PortLight
+                TvLibraryKind.Shows -> MarinerPalette.PrimaryActionContainer
+                TvLibraryKind.Music -> MarinerPalette.Accent
+                TvLibraryKind.Other -> MarinerPalette.OnSurfaceVariant
+            }
+            Box(
+                Modifier.matchParentSize().background(
+                    Brush.linearGradient(listOf(tint.copy(alpha = 0.32f), base))
+                )
             )
         }
+        Box(
+            Modifier.matchParentSize().background(
+                Brush.verticalGradient(0.42f to base.copy(alpha = 0f), 1f to base)
+            )
+        )
+        MarinerIconGlyph(
+            icon = kind.icon,
+            contentDescription = library.typeLabel.takeUnless {
+                it.equals(library.name, ignoreCase = true)
+            },
+            tint = MarinerPalette.OnSurface,
+            modifier = if (cover == null) {
+                Modifier.align(Alignment.Center).size(MarinerSpacing.minTouchTarget * 1.5f)
+            } else {
+                Modifier.align(Alignment.BottomStart)
+                    .padding(start = MarinerSpacing.xl, bottom = MarinerSpacing.sm)
+                    .size(MarinerSpacing.xxl)
+            }
+        )
     }
 }
 
@@ -145,7 +193,7 @@ internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick:
         title = entry.title,
         subtitle = entry.subtitle,
         metadata = entry.metadata,
-        artworkPath = entry.artworkPath,
+        artworkPath = entry.backdropPath?.trim()?.takeIf(String::isNotEmpty) ?: entry.artworkPath,
         artworkDescription = if (entry.hasArtwork) null else noArtwork,
         onClick = onClick,
         onClickLabel = stringResource(R.string.tvBrowse_openEntry, entry.title),

@@ -24,6 +24,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -79,9 +81,17 @@ fun TvAccountScreen(
             else -> changeAvatarFocus.requestFocus()
         }
     }
+    val activePane = stringResource(
+        when {
+            avatarPickerOpen -> R.string.tvAccount_avatarTitle
+            confirmSignOut -> R.string.tvAccount_signOutTitle
+            else -> R.string.tvAccount_profile
+        }
+    )
     Column(
         modifier = modifier
             .fillMaxSize()
+            .semantics { paneTitle = activePane }
             .background(MarinerPalette.Background)
             .safeDrawingPadding()
     ) {
@@ -107,7 +117,7 @@ fun TvAccountScreen(
                 .fillMaxWidth()
                 .weight(1f)
                 .verticalScroll(rememberScrollState())
-                .padding(MarinerSpacing.lg),
+                .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
         ) {
             TvAccountProfile(
@@ -130,7 +140,7 @@ fun TvAccountScreen(
                     )
                     Text(
                         text = stringResource(R.string.tvAccount_signOutMessage),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyLarge,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                     FlowRow(
@@ -142,12 +152,13 @@ fun TvAccountScreen(
                             text = stringResource(R.string.tvAccount_staySignedIn),
                             onClick = { confirmSignOut = false },
                             modifier = Modifier.focusRequester(stayFocus),
-                            primary = false
+                            primary = true
                         )
                         TvActionButton(
                             text = stringResource(R.string.tvCommon_signOut),
                             onClick = onSignOut,
                             modifier = Modifier.tvRowFocus(hasPrevious = true),
+                            primary = false,
                             onClickLabel = stringResource(R.string.tvCommon_signOut)
                         )
                     }
