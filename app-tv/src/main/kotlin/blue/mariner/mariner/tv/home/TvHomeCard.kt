@@ -157,6 +157,8 @@ internal fun TvHomeCard(
                     target = target,
                     subtitle = if (showMetadata) subtitle else "",
                     metadata = if (showMetadata) metadata else "",
+                    visibleOffsetX = visibleOffsetX,
+                    visibleWidth = visibleWidth,
                     focused = focused,
                     dimArtwork = focus.state.cardFocused && !focused,
                     onPlaceholderRemoved = { focus.state.onPlaceholderRemoved(target) }
@@ -188,6 +190,8 @@ private fun TvHomeCardArtwork(
     target: TvHomeFocusTarget.Card,
     subtitle: String,
     metadata: String,
+    visibleOffsetX: Dp,
+    visibleWidth: Dp,
     focused: Boolean,
     dimArtwork: Boolean,
     onPlaceholderRemoved: () -> Unit
@@ -196,6 +200,7 @@ private fun TvHomeCardArtwork(
     val clampedProgress = card.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
     val hasCaption = subtitle.isNotEmpty() || metadata.isNotEmpty()
     val artShape = RoundedCornerShape(MarinerRadius.small)
+    val visibleContent = Modifier.absoluteOffset(x = visibleOffsetX).width(visibleWidth)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -249,7 +254,7 @@ private fun TvHomeCardArtwork(
                 prioritizeMetadata = clampedProgress != null,
                 modifier = Modifier
                     .align(Alignment.BottomStart)
-                    .fillMaxWidth()
+                    .then(visibleContent)
                     .padding(
                         start = MarinerSpacing.sm,
                         end = MarinerSpacing.sm,
@@ -264,8 +269,8 @@ private fun TvHomeCardArtwork(
         if (clampedProgress != null) {
             Box(
                 modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
+                    .align(Alignment.BottomStart)
+                    .then(visibleContent)
                     .padding(
                         start = MarinerSpacing.xs,
                         end = MarinerSpacing.xs,

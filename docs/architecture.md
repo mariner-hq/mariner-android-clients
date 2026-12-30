@@ -268,7 +268,9 @@ no new server field or request. `HomeLayoutMetrics` measures the viewport to
 choose the hero stage height (a deliberate compact landscape stage), screen
 padding, poster card width, wide 212dp iOS rail card width, section spacing
 and library cover width; wide tablets keep a bounded hero reading column
-(720dp maximum) while shelves widen. When the
+(720dp maximum) while shelves widen. The masthead, hero copy, party and
+shelves share a leading edge. Account centers the heading and profile
+within the same bounded column. When the
 available height is compact, hero spacing, overlap and bottom padding tighten
 and the stage height is fitted against the measured hero content height so
 full 48dp Resume or Play and Details actions remain inside the first viewport
@@ -1116,7 +1118,9 @@ selects its `TvContentFrame`: detail lists keep full-height scroll bounds
 and apply vertical margins themselves, while Home draws behind the rail.
 The shell passes its measured safe padding to Home for the hero, shelves
 and signed-in identity, including loading, empty and error states.
-`TvSearchQuery` keeps Back, the field and Submit in one row.
+`TvSearchQuery` keeps Back, the field and Submit in one row. The editor
+owns in-progress text. Delayed state updates from typing cannot replace
+newer edits; suggestions and external resets can replace the buffer.
 Up from the field reaches Back. Both submission paths commit current text
 and dismiss the keyboard. The TV Search query uses the explicit non-sensitive
 `MarinerSearchTextField` and hands the toward-rail D-pad key to the selected

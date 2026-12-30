@@ -9,6 +9,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -151,11 +154,14 @@ class TvHomeEdgeGeometryTest {
         )
     )
 
-    private fun setHome(onOpenItem: (String) -> Unit = {}) {
+    private fun setHome(
+        direction: LayoutDirection = LayoutDirection.Rtl,
+        onOpenItem: (String) -> Unit = {}
+    ) {
         composeRule.setSettledHome {
             MarinerTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    CompositionLocalProvider(LocalLayoutDirection provides direction) {
                         HomeTestShell { HomeTestScreen(state(), onOpenItem) }
                     }
                 }
@@ -253,6 +259,17 @@ class TvHomeEdgeGeometryTest {
             .fetchSemanticsNode()
         assertTrue(caption.positionInRoot.x >= shelfSafeLeft - 1f)
         assertTrue(caption.size.width <= labeledPeek.bounds.width() + 1)
+        val progress = composeRule.onNodeWithText(
+            context.getString(R.string.tvHome_progress, 5),
+            useUnmergedTree = true
+        ).fetchSemanticsNode()
+        assertTrue(
+            "Progress text starts outside visible artwork: ${progress.positionInRoot}",
+            progress.positionInRoot.x >= labeledPeek.bounds.left - 1f
+        )
+        assertTrue(
+            progress.positionInRoot.x + progress.size.width <= labeledPeek.bounds.right + 1f
+        )
         assertEquals(
             "horizontal shelf peek must clip its labeled art at the safe edge: $labeledPeek",
             shelfSafeLeft,
@@ -279,6 +296,16 @@ class TvHomeEdgeGeometryTest {
         }
         composeRule.onNodeWithText("The Amber Coast").assertIsFocused()
         val nodes = platformNodes(composeRule.activity.window.decorView)
+        val firstLabel = context.getString(R.string.tvHome_openCard, "The Last Lighthouse")
+        val firstCard = nodes.first { it.contentDescription == firstLabel }
+        val year = composeRule.onNode(
+            hasText("2016") and hasAnyAncestor(hasContentDescription(firstLabel)),
+            useUnmergedTree = true
+        ).fetchSemanticsNode()
+        assertTrue(
+            "Year must stay within the visible part of $firstCard",
+            year.positionInRoot.x + year.size.width <= firstCard.bounds.right + 1f
+        )
         val (safeLeft, safeRight) = safeHorizontalRange(nodes)
         val focused = nodes.filter { it.focused && (it.clickable || it.focusable) }
         assertTrue("focused last card must expose one focused action", focused.isNotEmpty())
@@ -308,6 +335,30 @@ class TvHomeEdgeGeometryTest {
         }
         composeRule.waitForIdle()
         assertEquals("c4", opened)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w920dp-h541dp-213dpi")
+    fun `scrolling to the last card keeps the leading year inside the shelf`() {
+        setHome(LayoutDirection.Ltr)
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Arrival").performKeyInput { pressKey(Key.DirectionDown) }
+        listOf("The Last Lighthouse", "The Glass Harbor", "The Winter Signal").forEach { title ->
+            composeRule.onNodeWithText(title).performKeyInput { pressKey(Key.DirectionRight) }
+            composeRule.waitForIdle()
+        }
+        composeRule.onNodeWithText("The Amber Coast").assertIsFocused()
+        val firstLabel = context.getString(R.string.tvHome_openCard, "The Last Lighthouse")
+        val firstCard = composeRule.onNodeWithContentDescription(firstLabel).fetchSemanticsNode()
+        val year = composeRule.onNode(
+            hasText("2016") and hasAnyAncestor(hasContentDescription(firstLabel)),
+            useUnmergedTree = true
+        ).fetchSemanticsNode()
+        assertTrue(
+            "Year at ${year.positionInRoot.x} crosses shelf edge ${firstCard.boundsInRoot.left}",
+            year.positionInRoot.x >= firstCard.boundsInRoot.left
+        )
     }
 
     @Test

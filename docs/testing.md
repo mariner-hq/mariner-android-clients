@@ -657,7 +657,9 @@ that crosses the cap.
   hidden or replaced, and check stale Play errors for missing and expired files.
 - TV Home tests distinguish a library with no highlights from a server with
   no libraries. Focus tests cover the first shelf preview and returning
-  to the lead item. Preview captures include a focused card with artwork,
+  to the lead item. Edge tests check years and watched percentages within
+  partially visible cards after horizontal navigation in both directions.
+  Preview captures include a focused card with artwork,
   missing artwork and Arabic text at 150% scale.
   Playback tests delay the final save past Back and verify
   that Home refreshes once for the current viewer and preserves focus.
