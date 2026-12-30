@@ -305,6 +305,7 @@ internal fun PlaybackScreenContent(
                 showSettingsAction = !showSettings &&
                     (active || state.phase == PlaybackUiPhase.Loading),
                 maxHeight = topMaxHeight,
+                separateCaptions = !landscape && !compactHeight,
                 onOpenSubtitles = if (active &&
                     state.extras.available &&
                     tracks?.options?.any { it.servable } == true

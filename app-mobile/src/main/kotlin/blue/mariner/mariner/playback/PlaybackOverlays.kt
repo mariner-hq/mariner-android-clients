@@ -32,6 +32,7 @@ import blue.mariner.mariner.core.design.PlaybackStatusCard
 internal fun PlaybackLoadingOverlay(modifier: Modifier = Modifier) {
     PlaybackStatusCard(
         message = stringResource(R.string.playback_loading),
+        compact = true,
         loadingDescription = stringResource(R.string.playback_loadingAccessibility),
         modifier = modifier
     )
@@ -175,29 +176,23 @@ internal fun PlaybackErrorOverlay(
         color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(MarinerSpacing.lg),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.padding(MarinerSpacing.xl),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
         ) {
             Text(
                 text = stringResource(R.string.playback_errorTitle),
                 style = MaterialTheme.typography.titleLarge,
                 color = MarinerPalette.OnSurface,
-                textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() }
             )
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.OnSurfaceVariant,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.bodyLarge,
+                color = MarinerPalette.OnSurfaceVariant
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(
-                    MarinerSpacing.sm,
-                    Alignment.CenterHorizontally
-                ),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
                 MarinerPrimaryButton(

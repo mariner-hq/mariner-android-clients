@@ -1,7 +1,6 @@
 package blue.mariner.mariner.playback
 
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -11,17 +10,19 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -31,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerIconButton
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PlaybackMediaColors
 import blue.mariner.mariner.core.design.playbackMediaColors
@@ -45,11 +47,11 @@ internal fun PlaybackTopChrome(
     maxHeight: Dp,
     modifier: Modifier = Modifier,
     onOpenSubtitles: (() -> Unit)? = null,
+    separateCaptions: Boolean = false,
     scrollState: ScrollState = rememberScrollState(),
     onContentHeightChanged: (Int) -> Unit = {}
 ) {
     val media = playbackMediaColors()
-    val disc = Modifier.background(media.scrim.copy(alpha = 0.52f), CircleShape)
     Column(
         modifier.chromeBand(media, true, maxHeight, scrollState, onContentHeightChanged)
     ) {
@@ -67,14 +69,13 @@ internal fun PlaybackTopChrome(
                 icon = MarinerIcon.Close,
                 contentDescription = stringResource(R.string.playback_close),
                 onClick = onClose,
-                modifier = disc,
                 tint = media.content
             )
             Text(
                 text = state.title.trim().ifEmpty {
                     stringResource(R.string.playback_title)
                 },
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = media.content,
                 maxLines = 1,
@@ -84,12 +85,11 @@ internal fun PlaybackTopChrome(
                     .weight(1f)
                     .semantics { heading() }
             )
-            if (showSettingsAction && onOpenSubtitles != null) {
+            if (showSettingsAction && onOpenSubtitles != null && !separateCaptions) {
                 MarinerIconButton(
                     icon = MarinerIcon.Subtitles,
                     contentDescription = stringResource(R.string.playback_subtitlesSection),
                     onClick = onOpenSubtitles,
-                    modifier = disc,
                     tint = media.content
                 )
             }
@@ -100,8 +100,24 @@ internal fun PlaybackTopChrome(
                         R.string.playback_settingsOpenDescription
                     ),
                     onClick = onOpenSettings,
-                    modifier = disc,
                     tint = media.content
+                )
+            }
+        }
+        if (showSettingsAction && onOpenSubtitles != null && separateCaptions) {
+            val label = stringResource(R.string.playback_subtitlesSection)
+            TextButton(
+                onClick = onOpenSubtitles,
+                modifier = Modifier.padding(horizontal = MarinerSpacing.xl)
+                    .heightIn(min = MarinerSpacing.minTouchTarget)
+                    .semantics { contentDescription = label }
+            ) {
+                MarinerIconGlyph(MarinerIcon.Subtitles, tint = media.content)
+                Text(
+                    label,
+                    Modifier.padding(start = MarinerSpacing.sm),
+                    color = media.content,
+                    style = MaterialTheme.typography.titleMedium
                 )
             }
         }
@@ -233,7 +249,12 @@ private fun ScrollingOverlayHost(
             .verticalScroll(rememberScrollState()),
         contentAlignment = Alignment.Center
     ) {
-        content()
+        Box(
+            Modifier.widthIn(max = MarinerSpacing.minTouchTarget * 10),
+            contentAlignment = Alignment.Center
+        ) {
+            content()
+        }
     }
 }
 
