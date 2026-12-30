@@ -22,6 +22,47 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
     @Test
+    fun `resumed HLS ends and replays from content zero on the completion revision`() = runTest {
+        resumedHls(30.0)
+        val resume = samplePlaybackState(positionSeconds = 30.0, durationSeconds = 300.0)
+        val initial = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            val finish = gateway.mutations.size == 1
+            initial.copy(
+                outcome = "applied",
+                state = resume.copy(
+                    positionSeconds = if (finish) 300.0 else 20.0,
+                    completed = finish
+                ),
+                revision = if (finish) 9 else 10,
+                launchId = null
+            )
+        }
+        val player = createPlayer()
+        player.loadReady("Arrival")
+        assertEquals(30_000L, player.uiState.value.positionMs)
+        engine.positionMs = 270_000L
+        engine.emit(PlaybackEngineEvent.Ended)
+        player.uiState.awaitState { it.phase == PlaybackUiPhase.Ended }
+        awaitCondition { gateway.mutations.size == 1 }
+
+        player.replay()
+        awaitCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(30.0, 0.0), gateway.startHlsRequests.map { it.startSeconds })
+        engine.emit(PlaybackEngineEvent.Ready)
+        val ready = player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertEquals(0L, ready.positionMs)
+        player.seekTo(20_000L)
+        awaitCondition { gateway.mutations.size == 2 }
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf("launch", "launch"), gateway.mutations.map { it.launchId })
+        assertEquals(listOf("progress", "replay"), gateway.mutations.map { it.intent })
+        assertEquals(listOf(8L, 9L), gateway.mutations.map { it.baseRevision })
+        assertEquals(listOf(300.0, 20.0), gateway.mutations.map { it.positionSeconds })
+    }
+
+    @Test
     fun `replay while finish response is lost retries the original mutation first`() = runTest {
         val initial = PlaybackSyncResponse(1, "user-1", 0, null, "current", true, "launch")
         gateway.snapshot = initial
