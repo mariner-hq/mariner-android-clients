@@ -73,6 +73,25 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
 
     @Test
     @Config(qualifiers = "en-w360dp-h512dp")
+    fun `one quality and format fit above the prepared action without scrolling`() {
+        val sample = sampleDownloadOptions()
+        val options = optionsMapper.map(
+            sampleDownloadOptions(tiers = sample.tiers.take(1), codecs = sample.codecs.take(1))
+        )
+        showOptions(loaded(options))
+        val codec = description(
+            R.string.downloads_optionsSelectCodec,
+            options.codecs.single().label
+        )
+            .assertIsDisplayed().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .fetchSemanticsNode()
+        val submit = text(R.string.downloads_optionsSubmit).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(codec.size.height.toFloat(), codec.boundsInRoot.height, 1f)
+        assertTrue(codec.boundsInRoot.bottom <= submit.boundsInRoot.top)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h512dp")
     fun `prepared download stays fully visible while reviewing format on a small phone`() {
         showOptions(loaded())
         val submit = text(R.string.downloads_optionsSubmit)

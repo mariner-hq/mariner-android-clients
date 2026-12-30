@@ -179,8 +179,8 @@ private fun DownloadOptionsBody(
     Column(
         modifier = modifier
             .verticalScroll(rememberScrollState())
-            .padding(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xl)
+            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         Text(
             text = displayTitle,
@@ -283,7 +283,7 @@ private fun DownloadOptionsForm(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
         val original = options.mode == DownloadMode.Original
         DownloadModeSelector(state, options, onSelectMode)

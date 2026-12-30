@@ -664,7 +664,8 @@ that crosses the cap.
 - `DownloadOptionsScreenTest` verifies that the prepared and original labels
   and their checked states share an Android accessibility node. It changes
   the selection through both platform and Compose actions. A 360dp phone
-  test checks that Start download stays visible as the format list scrolls.
+  test checks that Start download stays visible as the format list scrolls
+  and that a single quality and format fit above it without clipping.
 - `OriginalDownloadGatewayTest` checks original selection against fresh options,
   local cancellation, retry and deletion, and preservation across empty and
   competing server preparation lists.

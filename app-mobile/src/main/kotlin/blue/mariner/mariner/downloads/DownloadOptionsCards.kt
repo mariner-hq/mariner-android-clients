@@ -40,7 +40,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 internal fun SectionHeading(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.titleLarge,
+        style = MaterialTheme.typography.titleMedium,
         color = MarinerPalette.OnSurface,
         modifier = Modifier.semantics { heading() }
     )
@@ -231,7 +231,7 @@ internal fun DownloadOptionRow(
                 onClick = onClick
             )
             .then(accessibility)
-            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
+            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
