@@ -11,6 +11,12 @@ import kotlinx.coroutines.flow.Flow
 
 /** App-facing download operations over core:api, the offline repository and the work queue. */
 interface OfflineDownloadsGateway {
+    suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome
+
     suspend fun syncServerDownloads(session: Session): OfflineSyncOutcome
 
     suspend fun downloadOptions(session: Session, itemId: String): OfflineDownloadOptionsOutcome

@@ -13,7 +13,7 @@ import androidx.room.TypeConverters
         OfflinePlaybackStateEntity::class,
         OfflinePlaybackHistory::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 @TypeConverters(OfflineConverters::class)
@@ -34,7 +34,8 @@ abstract class OfflineDatabase : RoomDatabase() {
                 .addMigrations(
                     OfflineMigrations.MIGRATION_1_2,
                     OfflineMigrations.MIGRATION_2_3,
-                    OfflineMigrations.MIGRATION_3_4
+                    OfflineMigrations.MIGRATION_3_4,
+                    OfflineMigrations.MIGRATION_4_5
                 )
                 .build()
     }

@@ -30,7 +30,7 @@ class SessionRemoteDownloadCleaner(private val sessionGateway: SessionGateway) :
         var allSucceeded = true
         for (download in downloads) {
             val downloadId = download.downloadId
-            if (downloadId.isBlank()) continue
+            if (download.isOriginal || downloadId.isBlank()) continue
             if (sessionGateway.currentSignOutFence() != fence) return false
             try {
                 client.deleteDownload(downloadId)

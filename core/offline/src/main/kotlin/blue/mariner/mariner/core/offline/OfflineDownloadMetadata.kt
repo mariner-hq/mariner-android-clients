@@ -1,6 +1,6 @@
 package blue.mariner.mariner.core.offline
 
-/** Server-authenticated download metadata mirrored into the local index. */
+/** For originals, downloadId identifies a local transfer only. */
 data class OfflineDownloadMetadata(
     val serverKey: String,
     val accountId: String,
@@ -23,5 +23,6 @@ data class OfflineDownloadMetadata(
     val createdAt: Long? = null,
     val hdr: Boolean = false,
     val deliveredMode: String? = null,
-    val subtitleTrackId: String? = null
+    val subtitleTrackId: String? = null,
+    val isOriginal: Boolean = false
 )

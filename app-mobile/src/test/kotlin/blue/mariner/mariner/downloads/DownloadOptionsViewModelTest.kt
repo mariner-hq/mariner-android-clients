@@ -6,6 +6,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.DownloadRequest
 import blue.mariner.mariner.core.api.DownloadTierResponse
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.discovery.FakeSessionGateway
@@ -166,7 +167,7 @@ class DownloadOptionsViewModelTest {
         assertEquals("h264", options.selectedCodecVideo)
         assertTrue(options.tiers.first { it.name == "720p" }.details.contains("1280 x 720"))
         assertTrue(options.codecs.first { it.videoCodec == "h264" }.details.contains("mp4"))
-        assertFalse(options.originalOnly)
+        assertEquals(DownloadMode.Prepared, options.mode)
         assertEquals("Arrival", loaded.title)
         assertEquals(1, gateway.optionsRequests.size)
         assertEquals("item-1", gateway.optionsRequests.single().second)
@@ -454,13 +455,29 @@ class DownloadOptionsViewModelTest {
         val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
         val options = (loaded.state as DownloadOptionsState.Loaded).options
         assertFalse(options.hasChoices)
-        assertFalse(options.originalOnly)
+        assertNull(options.originalDetails)
+        viewModel.selectMode(DownloadMode.Original)
         viewModel.submit()
+        assertTrue(gateway.originalCalls.isEmpty())
         assertTrue(gateway.requestCalls.isEmpty())
     }
 
     @Test
-    fun `original only options stay honest and submit is ignored`() = runTest {
+    fun `original metadata falls back to media type without exposing file names`() {
+        val source = sampleDownloadOptions()
+        val original = checkNotNull(source.original).copy(
+            container = " ",
+            videoCodec = null,
+            audioCodec = null
+        )
+        val options = DownloadOptionsMapper(context).map(source.copy(original = original))
+        val details = checkNotNull(options.originalDetails)
+        assertTrue(details.contains(original.contentType))
+        assertFalse(details.contains(original.filename))
+    }
+
+    @Test
+    fun `original only submits once with item title and no preparation`() = runTest {
         val gateway = FakeOfflineDownloadsGateway()
         gateway.optionsHandler = { _, _ ->
             OfflineDownloadOptionsOutcome.Success(
@@ -471,9 +488,85 @@ class DownloadOptionsViewModelTest {
         viewModel.load("item-1", "Arrival")
         val loaded = viewModel.uiState.awaitState { it.state is DownloadOptionsState.Loaded }
         val options = (loaded.state as DownloadOptionsState.Loaded).options
-        assertFalse(options.hasChoices)
-        assertTrue(options.originalOnly)
+        assertTrue(options.hasChoices)
+        assertEquals(DownloadMode.Original, options.mode)
+        viewModel.selectMode(DownloadMode.Prepared)
         viewModel.submit()
+        viewModel.submit()
+        assertEquals(
+            Triple(gateway.optionsRequests.single().first, "item-1", "Arrival"),
+            gateway.originalCalls.single()
+        )
+        assertTrue(gateway.requestCalls.isEmpty())
+        assertTrue(viewModel.uiState.value.queued?.isOriginal == true)
+    }
+
+    @Test
+    fun `failed original locks both modes until removed`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val original = sampleDownloadEntity(localState = DownloadLocalState.FAILED)
+            .copy(isOriginal = true)
+        gateway.rows.value = listOf(original)
+        val model = createViewModel(gateway, FakeSessionGateway())
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.displayState is DownloadOptionsState.Loaded }
+        assertTrue(model.uiState.value.existingLocked)
+        model.submit()
+        model.selectMode(DownloadMode.Original)
+        model.submit()
+        assertTrue(gateway.originalCalls.isEmpty())
+        assertTrue(gateway.requestCalls.isEmpty())
+        gateway.rows.value = emptyList()
+        model.uiState.awaitState { !it.existingLocked }
+        model.submit()
+        assertEquals(1, gateway.requestCalls.size)
+    }
+
+    @Test
+    fun `late inactive row prevents original without switching preparation silently`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val model = createViewModel(gateway, FakeSessionGateway())
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.displayState is DownloadOptionsState.Loaded }
+        model.selectTier("1080p")
+        model.selectMode(DownloadMode.Original)
+        gateway.rows.value = listOf(sampleDownloadEntity(localState = DownloadLocalState.FAILED))
+        model.uiState.awaitState { it.existing != null }
+        model.submit()
+        assertTrue(gateway.originalCalls.isEmpty())
+        assertTrue(gateway.requestCalls.isEmpty())
+        model.selectMode(DownloadMode.Prepared)
+        model.selectMode(DownloadMode.Original)
+        model.submit()
+        assertEquals("1080p", gateway.requestCalls.single().request.tier)
+        assertTrue(gateway.originalCalls.isEmpty())
+    }
+
+    @Test
+    fun `failed original can retry without preparing or submitting twice`() = runTest {
+        val gateway = FakeOfflineDownloadsGateway()
+        val result = CompletableDeferred<OfflineRequestDownloadOutcome>()
+        gateway.originalHandler = { result.await() }
+        val model = createViewModel(gateway, FakeSessionGateway())
+        model.load("item-1", "Arrival")
+        model.uiState.awaitState { it.displayState is DownloadOptionsState.Loaded }
+        model.selectMode(DownloadMode.Original)
+        model.submit()
+        model.selectMode(DownloadMode.Prepared)
+        model.submit()
+        assertEquals(1, gateway.originalCalls.size)
+        result.complete(
+            OfflineRequestDownloadOutcome.Failure(
+                OfflineDownloadFailure.Local("size_mismatch")
+            )
+        )
+        model.uiState.awaitState { it.submitError != null }
+        gateway.originalHandler = {
+            OfflineRequestDownloadOutcome.Accepted(sampleDownloadEntity(), null)
+        }
+        model.submit()
+        model.uiState.awaitState { it.queued != null }
+        assertEquals(2, gateway.originalCalls.size)
         assertTrue(gateway.requestCalls.isEmpty())
     }
 

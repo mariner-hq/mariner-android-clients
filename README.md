@@ -36,7 +36,9 @@ Start a film on your TV, pick it up on your phone or save a few episodes for the
 
 The apps require Android 7.0 (API 24) or newer. Both TV builds share an application ID. Install the one for your device.
 
-**Watching offline?** On a phone or tablet, choose a download and wait until it’s ready in Downloads. If Home can’t reach the server, you can resume unfinished downloads from Continue Watching. On servers that support playback sync, the app sends saved progress when you reconnect. Older servers keep offline progress on this device. Signing out removes this account’s local copies and leaves the server library intact.
+**Watching offline?** On a phone or tablet, choose a prepared copy for compatibility or select Original when offered. Original files can be larger and may use formats your device can’t play. Both stay inside Mariner. Remove the existing copy before switching formats.
+
+Wait until the copy is ready in Downloads. If Home can’t reach the server, you can resume unfinished downloads from Continue Watching. On servers that support playback sync, the app sends saved progress when you reconnect. Older servers keep offline progress on this device. Signing out removes this account’s local copies and leaves the server library intact.
 
 ## Build from source
 

@@ -30,7 +30,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.withContext
 
 /**
- * Streams GET /api/v1/downloads/{id}/file into a staging destination through
+ * Streams a prepared copy or original into the caller's staging file through
  * the active session's scoped core:api media client. No credentials, URLs or
  * response bodies are logged or placed in typed transfer errors.
  */
@@ -52,7 +52,11 @@ class ScopedDownloadFileTransport(
         val fence = sessionGateway.downloadFence(key) ?: throw inactiveSession()
         val client = sessionGateway.downloadClient(fence) ?: throw inactiveSession()
         val mediaRequest = try {
-            client.mediaRequests.downloadFileRequest(request.downloadId)
+            if (request.isOriginal) {
+                client.mediaRequests.originalDownloadRequest(request.itemId)
+            } else {
+                client.mediaRequests.downloadFileRequest(request.downloadId)
+            }
         } catch (_: IllegalArgumentException) {
             throw DownloadTransferException(ERROR_INVALID_REQUEST, retryable = false)
         }
@@ -129,7 +133,11 @@ class ScopedDownloadFileTransport(
         ) {
             throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
         }
-        val responseTotal = contentRange?.total ?: contentLength(responseHeaders)
+        val responseTotal = if (request.isOriginal) {
+            originalTotal(request.expectedSizeBytes, code, responseHeaders, contentRange)
+        } else {
+            contentRange?.total ?: contentLength(responseHeaders)
+        }
         val progressTotal = responseTotal ?: request.expectedSizeBytes.takeIf { it > 0L }
         val startedAt = clock()
         var lastEmitAt = startedAt
@@ -150,15 +158,19 @@ class ScopedDownloadFileTransport(
                                 retryable = false
                             )
                         }
-                        throw DownloadTransferException(
-                            OfflineDownloadErrorCodes.SIZE_MISMATCH,
-                            retryable = false
-                        )
+                        throw sizeMismatch()
                     }
                     throw mapIoFailure(error)
                 }
                 if (read == C.RESULT_END_OF_INPUT || read < 0) break
                 if (read == 0) continue
+                if (
+                    request.isOriginal &&
+                    responseTotal != null &&
+                    read > responseTotal - bytesWritten
+                ) {
+                    throw sizeMismatch()
+                }
                 try {
                     output.write(buffer, 0, read)
                 } catch (_: IOException) {
@@ -184,10 +196,7 @@ class ScopedDownloadFileTransport(
             throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
         }
         if (responseTotal != null && bytesWritten != responseTotal) {
-            throw DownloadTransferException(
-                OfflineDownloadErrorCodes.SIZE_MISMATCH,
-                retryable = false
-            )
+            throw sizeMismatch()
         }
         if (!emitted || lastEmitBytes != bytesWritten) {
             val now = clock()
@@ -248,6 +257,34 @@ class ScopedDownloadFileTransport(
         )
     }
 
+    private fun sizeMismatch() =
+        DownloadTransferException(OfflineDownloadErrorCodes.SIZE_MISMATCH, retryable = false)
+
+    private fun originalTotal(
+        expected: Long,
+        code: Int,
+        headers: Map<String, List<String>>,
+        range: ContentRange?
+    ): Long {
+        val length = contentLength(headers)
+        // A 206 Content-Length describes the slice, not the original file.
+        val total = if (code == HTTP_PARTIAL_CONTENT) {
+            range?.total?.takeIf { range.end == it - 1 }
+        } else {
+            if (header(headers, CONTENT_RANGE_HEADER) != null) {
+                throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
+            }
+            length ?: expected
+        }
+        if (total == null || total <= 0L) {
+            throw DownloadTransferException(ERROR_INVALID_RESPONSE, retryable = false)
+        }
+        if ((expected > 0L && total != expected) || (length != null && length != total)) {
+            throw sizeMismatch()
+        }
+        return total
+    }
+
     private fun contentLength(headers: Map<String, List<String>>): Long? =
         header(headers, CONTENT_LENGTH_HEADER)?.trim()?.toLongOrNull()?.takeIf { it >= 0L }
 
@@ -259,7 +296,7 @@ class ScopedDownloadFileTransport(
         val totalRaw = match.groupValues[3]
         val total = if (totalRaw == "*") null else totalRaw.toLongOrNull()
         if (end < start || (total != null && total <= end)) return null
-        return ContentRange(start = start, total = total)
+        return ContentRange(start = start, end = end, total = total)
     }
 
     private fun header(headers: Map<String, List<String>>, name: String): String? =
@@ -283,7 +320,7 @@ class ScopedDownloadFileTransport(
         statusCode == HTTP_TOO_MANY_REQUESTS ||
         statusCode in HTTP_SERVER_ERROR_RANGE
 
-    private data class ContentRange(val start: Long, val total: Long?)
+    private data class ContentRange(val start: Long, val end: Long, val total: Long?)
 
     companion object {
         const val DEFAULT_CONNECT_TIMEOUT_MILLIS: Long = 15_000L

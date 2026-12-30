@@ -42,6 +42,7 @@ internal class OfflineDownloadSync(
         var removedStale = 0
         for ((itemId, candidates) in metadataByItem) {
             val existing = existingByItem[itemId]
+            if (existing?.isOriginal == true) continue
             val metadata = selectMetadata(candidates, existing)
             val existingCommittedReady = existing != null &&
                 existing.localState == DownloadLocalState.READY &&
@@ -56,6 +57,7 @@ internal class OfflineDownloadSync(
                 }
                 continue
             }
+            if (row.isOriginal) continue
             upserted++
             val cancelledIds = mutableSetOf<String>()
             fun cancelWork(downloadId: String) {
@@ -97,7 +99,8 @@ internal class OfflineDownloadSync(
                         key.accountId,
                         itemId,
                         DownloadLocalState.EXPIRED,
-                        error = ERROR_EXPIRED
+                        error = ERROR_EXPIRED,
+                        expectedDownloadId = row.downloadId
                     )
                     if (updated == null &&
                         repository.isPurgePending(key.serverKey, key.accountId)
@@ -122,7 +125,8 @@ internal class OfflineDownloadSync(
                             key.accountId,
                             itemId,
                             DownloadLocalState.FAILED,
-                            error = OfflineDownloadErrorCodes.CANCELLED
+                            error = OfflineDownloadErrorCodes.CANCELLED,
+                            expectedDownloadId = row.downloadId
                         )
                     } else {
                         row
@@ -149,7 +153,7 @@ internal class OfflineDownloadSync(
             }
         }
         for (row in existingRows) {
-            if (row.itemId in metadataByItem.keys) continue
+            if (row.isOriginal || row.itemId in metadataByItem.keys) continue
             if (repository.isPurgePending(key.serverKey, key.accountId)) {
                 return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
             }
@@ -160,11 +164,11 @@ internal class OfflineDownloadSync(
             if (row.localState == DownloadLocalState.DELETING || row.deletionRequestedAt != null) {
                 continue
             }
-            val outcome = repository.deleteDownload(
+            val outcome = repository.deleteMatchingDownload(
                 key.serverKey,
                 key.accountId,
                 row.itemId,
-                cleaner = null
+                downloadId = row.downloadId
             )
             if (outcome.deleted) removedStale++
         }
@@ -218,7 +222,8 @@ internal class OfflineDownloadSync(
                     key.accountId,
                     metadata.itemId,
                     DownloadLocalState.READY,
-                    error = ""
+                    error = "",
+                    expectedDownloadId = row.downloadId
                 )
             }
             return false
@@ -229,7 +234,8 @@ internal class OfflineDownloadSync(
                 key.accountId,
                 metadata.itemId,
                 DownloadLocalState.QUEUED,
-                error = ""
+                error = "",
+                expectedDownloadId = row.downloadId
             )
             if (updated == null && repository.isPurgePending(key.serverKey, key.accountId)) {
                 return false
@@ -253,7 +259,8 @@ internal class OfflineDownloadSync(
                 key.accountId,
                 metadata.itemId,
                 DownloadLocalState.QUEUED,
-                error = ""
+                error = "",
+                expectedDownloadId = row.downloadId
             )
         }
     }

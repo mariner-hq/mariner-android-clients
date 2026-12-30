@@ -15,6 +15,8 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.SessionGateway
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /** Server preparation and explicit download record actions over the core:api boundary. */
 internal class ServerDownloadActions(
@@ -24,6 +26,70 @@ internal class ServerDownloadActions(
     private val queue: DownloadWorkQueue,
     private val clock: () -> Long
 ) {
+    suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome {
+        val key = OfflineAccountIdentity.from(session)
+            ?: return requestFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
+        val fence = sessionGateway.downloadFence(key) ?: return requestUnauthorized()
+        gate(key, fence)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
+        if (itemId.isBlank() || repository.findItem(key.serverKey, key.accountId, itemId) != null) {
+            return requestFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+        }
+        val client = sessionGateway.downloadClient(fence) ?: return requestUnauthorized()
+        val original = try {
+            client.downloadOptions(itemId).original
+        } catch (error: MarinerError) {
+            return OfflineRequestDownloadOutcome.Failure(
+                sessionGateway.downloadFailure(fence, error)
+            )
+        }
+        gate(key, fence)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
+        if (original == null || original.sizeBytes <= 0) {
+            return requestFailure(OfflineDownloadLocalErrorCodes.SERVER_NOT_READY)
+        }
+        val metadata = OfflineDownloadMetadata(
+            serverKey = key.serverKey,
+            accountId = key.accountId,
+            itemId = itemId,
+            downloadId = "original-${UUID.randomUUID()}",
+            title = title.ifBlank { itemId },
+            container = original.container.orEmpty(),
+            videoCodec = original.videoCodec.orEmpty(),
+            audioCodec = original.audioCodec.orEmpty(),
+            serverStatus = DownloadServerStatus.READY,
+            expectedSizeBytes = original.sizeBytes,
+            finalSizeBytes = original.sizeBytes,
+            isOriginal = true
+        )
+        // Once inserted, finish scheduling or remove this exact row if the login changed.
+        return withContext(NonCancellable) {
+            val row = repository.enqueueOriginal(metadata)
+                ?: return@withContext requestFailure(
+                    OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE
+                )
+            if (sessionGateway.currentSignOutFence() != fence) {
+                repository.deleteMatchingDownload(
+                    key.serverKey,
+                    key.accountId,
+                    itemId,
+                    downloadId = row.downloadId
+                )
+                return@withContext requestUnauthorized()
+            }
+            val work = DownloadWorkRequest(
+                key.serverKey,
+                key.accountId,
+                itemId,
+                row.downloadId,
+                row.container
+            )
+            OfflineRequestDownloadOutcome.Accepted(row, coordinator.enqueue(work))
+        }
+    }
+
     suspend fun requestDownload(
         session: Session,
         itemId: String,
@@ -35,6 +101,9 @@ internal class ServerDownloadActions(
             )
         val fence = sessionGateway.downloadFence(key) ?: return requestUnauthorized()
         gate(key, fence)?.let { return OfflineRequestDownloadOutcome.Failure(it) }
+        if (repository.findItem(key.serverKey, key.accountId, itemId)?.isOriginal == true) {
+            return requestFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+        }
         val client = sessionGateway.downloadClient(fence)
             ?: return requestUnauthorized()
         val response = try {
@@ -61,6 +130,9 @@ internal class ServerDownloadActions(
             existing.downloadId != metadata.downloadId
         val row = repository.upsertServerDownload(metadata)
             ?: return requestFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
+        if (row.isOriginal) {
+            return requestFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+        }
         if (preservedReady) {
             cancelOldWork(key, existing, metadata)
             coordinator.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
@@ -88,6 +160,9 @@ internal class ServerDownloadActions(
         }
         val fence = sessionGateway.downloadFence(key) ?: return actionUnauthorized()
         gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        if (repository.findItem(key.serverKey, key.accountId, itemId)?.isOriginal == true) {
+            return actionFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+        }
         val client = sessionGateway.downloadClient(fence) ?: return actionUnauthorized()
         val response = try {
             client.cancelDownload(downloadId)
@@ -106,6 +181,7 @@ internal class ServerDownloadActions(
         val existing = repository.findItem(key.serverKey, key.accountId, metadata.itemId)
         val row = repository.upsertServerDownload(metadata)
             ?: return actionFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
+        if (row.isOriginal) return actionFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
         cancelOldWork(key, existing, metadata)
         coordinator.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
         val latest = repository.findItem(key.serverKey, key.accountId, metadata.itemId) ?: row
@@ -124,6 +200,9 @@ internal class ServerDownloadActions(
         }
         val fence = sessionGateway.downloadFence(key) ?: return actionUnauthorized()
         gate(key, fence)?.let { return OfflineDownloadActionOutcome.Failure(it) }
+        if (repository.findItem(key.serverKey, key.accountId, itemId)?.isOriginal == true) {
+            return actionFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
+        }
         val client = sessionGateway.downloadClient(fence) ?: return actionUnauthorized()
         val response = try {
             client.retryDownload(downloadId)
@@ -146,6 +225,7 @@ internal class ServerDownloadActions(
             existing.downloadId != metadata.downloadId
         val row = repository.upsertServerDownload(metadata)
             ?: return actionFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
+        if (row.isOriginal) return actionFailure(OfflineDownloadLocalErrorCodes.INVALID_LOCAL_STATE)
         if (preservedReady) {
             cancelOldWork(key, existing, metadata)
             coordinator.cancel(key.serverKey, key.accountId, metadata.itemId, metadata.downloadId)
@@ -198,7 +278,8 @@ internal class ServerDownloadActions(
                     key.accountId,
                     metadata.itemId,
                     DownloadLocalState.EXPIRED,
-                    error = ERROR_EXPIRED
+                    error = ERROR_EXPIRED,
+                    expectedDownloadId = metadata.downloadId
                 ) ?: return ServerApply.Failure(
                     OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
                 )
@@ -232,7 +313,8 @@ internal class ServerDownloadActions(
                         key.accountId,
                         metadata.itemId,
                         DownloadLocalState.QUEUED,
-                        error = ""
+                        error = "",
+                        expectedDownloadId = metadata.downloadId
                     ) ?: return ServerApply.Failure(
                         OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
                     )
@@ -260,7 +342,8 @@ internal class ServerDownloadActions(
                         key.accountId,
                         metadata.itemId,
                         DownloadLocalState.READY,
-                        error = ""
+                        error = "",
+                        expectedDownloadId = metadata.downloadId
                     ) ?: return ServerApply.Failure(
                         OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
                     )
@@ -286,7 +369,8 @@ internal class ServerDownloadActions(
                     key.accountId,
                     metadata.itemId,
                     DownloadLocalState.QUEUED,
-                    error = ""
+                    error = "",
+                    expectedDownloadId = metadata.downloadId
                 ) ?: return ServerApply.Failure(
                     OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
                 )
@@ -304,7 +388,8 @@ internal class ServerDownloadActions(
                 key.accountId,
                 metadata.itemId,
                 DownloadLocalState.QUEUED,
-                error = ""
+                error = "",
+                expectedDownloadId = metadata.downloadId
             ) ?: return ServerApply.Failure(
                 OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
             )

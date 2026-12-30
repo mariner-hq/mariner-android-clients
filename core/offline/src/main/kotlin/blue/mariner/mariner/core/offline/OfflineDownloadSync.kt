@@ -19,10 +19,42 @@ internal class OfflineDownloadSync(
     private val purgeRequests = database.purgeRequests()
     private val playbackStates = database.playbackState()
 
+    suspend fun enqueueOriginal(metadata: OfflineDownloadMetadata): OfflineDownloadEntity? =
+        withContext(ioDispatcher) {
+            mutation.withLock {
+                val server = metadata.serverKey
+                val account = metadata.accountId
+                if (!metadata.isOriginal ||
+                    metadata.serverStatus != DownloadServerStatus.READY ||
+                    metadata.expiresAt != null ||
+                    server.isBlank() ||
+                    account.isBlank() ||
+                    metadata.itemId.isBlank() ||
+                    metadata.downloadId.isBlank()
+                ) {
+                    return@withLock null
+                }
+                database.withTransaction {
+                    if (purgeRequests.find(server, account) != null ||
+                        downloads.find(server, account, metadata.itemId) != null ||
+                        downloads.findByDownloadId(server, account, metadata.downloadId) != null
+                    ) {
+                        return@withTransaction null
+                    }
+                    val entity = OfflineDownloadMapping.newRow(metadata, clock())
+                    transfers.invalidateLocked(entity)
+                    downloads.upsert(entity)
+                    entity
+                }
+            }
+        }
+
     suspend fun upsertServerDownload(metadata: OfflineDownloadMetadata): OfflineDownloadEntity? =
         withContext(ioDispatcher) {
             mutation.withLock {
-                if (purgeRequests.find(metadata.serverKey, metadata.accountId) != null) {
+                if (metadata.isOriginal ||
+                    purgeRequests.find(metadata.serverKey, metadata.accountId) != null
+                ) {
                     return@withLock null
                 }
                 val now = clock()
@@ -32,8 +64,9 @@ internal class OfflineDownloadSync(
                     metadata.itemId
                 )
                 val entity = when {
-                    existing == null -> OfflineDownloadMapping.newFromServer(metadata, now)
-                    existing.localState == DownloadLocalState.DELETING ||
+                    existing == null -> OfflineDownloadMapping.newRow(metadata, now)
+                    existing.isOriginal ||
+                        existing.localState == DownloadLocalState.DELETING ||
                         existing.deletionRequestedAt != null -> return@withLock existing
                     existing.downloadId == metadata.downloadId -> {
                         val serverFailed =
@@ -66,7 +99,7 @@ internal class OfflineDownloadSync(
                                 existing.relativePath
                             )
                         }
-                        OfflineDownloadMapping.newFromServer(metadata, now)
+                        OfflineDownloadMapping.newRow(metadata, now)
                             .copy(createdAt = existing.createdAt)
                     }
                 }
@@ -88,6 +121,9 @@ internal class OfflineDownloadSync(
     ): Boolean = withContext(ioDispatcher) {
         mutation.withLock {
             if (purgeRequests.find(serverKey, accountId) != null) return@withLock false
+            if (downloads.find(serverKey, accountId, itemId)?.isOriginal == true) {
+                return@withLock false
+            }
             downloads.updateProgress(
                 serverKey = serverKey,
                 accountId = accountId,
@@ -119,7 +155,8 @@ internal class OfflineDownloadSync(
         mutation.withLock {
             if (purgeRequests.find(serverKey, accountId) != null) return@withLock null
             val row = downloads.find(serverKey, accountId, itemId) ?: return@withLock null
-            if (row.localState == DownloadLocalState.DELETING ||
+            if (row.isOriginal ||
+                row.localState == DownloadLocalState.DELETING ||
                 row.deletionRequestedAt != null
             ) {
                 return@withLock row
@@ -152,11 +189,15 @@ internal class OfflineDownloadSync(
         localState: DownloadLocalState,
         error: String?,
         expiresAt: Long?,
-        retryDownloadId: String? = null
+        retryDownloadId: String? = null,
+        expectedDownloadId: String? = null
     ): OfflineDownloadEntity? = withContext(ioDispatcher) {
         mutation.withLock {
             if (purgeRequests.find(serverKey, accountId) != null) return@withLock null
             val row = downloads.find(serverKey, accountId, itemId) ?: return@withLock null
+            if (expectedDownloadId != null && row.downloadId != expectedDownloadId) {
+                return@withLock null
+            }
             val deleting = row.localState == DownloadLocalState.DELETING ||
                 row.deletionRequestedAt != null
             if (deleting && localState != DownloadLocalState.DELETING) return@withLock row
@@ -173,7 +214,7 @@ internal class OfflineDownloadSync(
                 localState = localState,
                 state = localState.wire,
                 error = error.orEmpty(),
-                expiresAt = expiresAt ?: row.expiresAt,
+                expiresAt = if (row.isOriginal) null else expiresAt ?: row.expiresAt,
                 deletionRequestedAt = if (localState == DownloadLocalState.DELETING) {
                     row.deletionRequestedAt ?: now
                 } else {
@@ -189,6 +230,7 @@ internal class OfflineDownloadSync(
                     localState == DownloadLocalState.DELETING
                 ) {
                     playbackStates.delete(serverKey, accountId, itemId)
+                    transfers.invalidateLocked(row)
                 }
             }
             updated

@@ -2,7 +2,9 @@ package blue.mariner.mariner.offline
 
 import blue.mariner.mariner.core.api.DownloadRequest
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadWorkQueue
+import blue.mariner.mariner.core.offline.DownloadWorkRequest
 import blue.mariner.mariner.core.offline.OfflineDeleteOutcome
 import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
@@ -66,7 +68,9 @@ class SessionOfflineDownloadsGateway(
         }
         val metadataList = valid.map { OfflineDownloadMetadataMapper.map(it, key) }
         val result = sync.sync(key, metadataList)
-        if (sessionGateway.currentSignOutFence() == fence && metadataList.isNotEmpty()) {
+        val hasDownloads = metadataList.isNotEmpty() ||
+            repository.listDownloads(key.serverKey, key.accountId).any { it.isOriginal }
+        if (hasDownloads && sessionGateway.currentSignOutFence() == fence) {
             playbackWork.enqueue(key, refresh = true)
         }
         return OfflineSyncOutcome.Success(result)
@@ -90,6 +94,12 @@ class SessionOfflineDownloadsGateway(
             OfflineDownloadOptionsOutcome.Failure(sessionGateway.downloadFailure(fence, error))
         }
     }
+
+    override suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome = serverActions.requestOriginal(session, itemId, title)
 
     override suspend fun requestDownload(
         session: Session,
@@ -138,6 +148,9 @@ class SessionOfflineDownloadsGateway(
             return deleteFailure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         }
         val row = repository.findItem(key.serverKey, key.accountId, itemId)
+        if (!downloadId.isNullOrBlank() && row?.downloadId != downloadId) {
+            return deleteFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_NOT_FOUND)
+        }
         val effectiveId = row?.downloadId?.takeIf { it.isNotBlank() }
             ?: downloadId?.takeIf { it.isNotBlank() }
             ?: ""
@@ -227,11 +240,26 @@ class SessionOfflineDownloadsGateway(
 
     override suspend fun restoreLocalCatalogue(session: Session): OfflineRestoreResult {
         val key = OfflineAccountIdentity.from(session) ?: return emptyRestore()
-        if (!isActive(key)) return emptyRestore()
+        val fence = sessionGateway.downloadFence(key) ?: return emptyRestore()
         val restored = coordinator.restoreLocalCatalogue(key.serverKey, key.accountId)
-        if (!restored.pendingPurge &&
-            repository.playbackOutbox.pending(key.serverKey, key.accountId).isNotEmpty() &&
-            isActive(key)
+        if (restored.pendingPurge) return restored
+        // A process can die between the Room commit and WorkManager enqueue.
+        // KEEP preserves existing work. Cancelled or interrupted rows require explicit retry.
+        for (row in repository.listDownloads(key.serverKey, key.accountId)) {
+            if (!row.isOriginal || row.localState != DownloadLocalState.QUEUED) continue
+            if (sessionGateway.currentSignOutFence() != fence) return restored
+            coordinator.enqueue(
+                DownloadWorkRequest(
+                    key.serverKey,
+                    key.accountId,
+                    row.itemId,
+                    row.downloadId,
+                    row.container
+                )
+            )
+        }
+        if (repository.playbackOutbox.pending(key.serverKey, key.accountId).isNotEmpty() &&
+            sessionGateway.currentSignOutFence() == fence
         ) {
             playbackWork.enqueue(key)
         }

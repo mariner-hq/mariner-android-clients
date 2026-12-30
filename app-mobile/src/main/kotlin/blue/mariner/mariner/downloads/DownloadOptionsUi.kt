@@ -6,16 +6,27 @@ data class DownloadTierOptionUi(val name: String, val details: String)
 /** One selectable codec/container choice with localized details. */
 data class DownloadCodecOptionUi(val videoCodec: String, val label: String, val details: String)
 
+enum class DownloadMode { Prepared, Original }
+
 /** Verified options offered by the server for one item. */
 data class DownloadOptionsContent(
     val tiers: List<DownloadTierOptionUi>,
     val codecs: List<DownloadCodecOptionUi>,
-    val originalOnly: Boolean,
+    val originalDetails: String?,
+    val mode: DownloadMode,
     val selectedTierName: String?,
     val selectedCodecVideo: String?
 ) {
-    val hasChoices: Boolean
+    val hasPrepared: Boolean
         get() = tiers.isNotEmpty() || codecs.isNotEmpty()
+
+    val hasChoices: Boolean
+        get() = hasPrepared || originalDetails != null
+
+    fun available(choice: DownloadMode, existing: DownloadItemUi?): Boolean = when (choice) {
+        DownloadMode.Prepared -> hasPrepared
+        DownloadMode.Original -> originalDetails != null && existing == null
+    }
 }
 
 /** Loading, loaded or error state for download options. */
@@ -47,7 +58,7 @@ data class DownloadOptionsUiState(
         }
 
     val existingLocked: Boolean
-        get() = existing?.let { isLockedDownloadStatus(it.status) } == true
+        get() = existing?.let { it.isOriginal || isLockedDownloadStatus(it.status) } == true
 }
 
 internal fun isLockedDownloadStatus(status: DownloadStatus): Boolean = when (status) {

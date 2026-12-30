@@ -650,7 +650,10 @@ that crosses the cap.
 - TV Home tests distinguish a library with no highlights from a server with
   no libraries. Playback tests delay the final save past Back and verify
   that Home refreshes once for the current viewer and preserves focus.
-- M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
+- `OriginalDownloadGatewayTest` checks original selection against fresh options,
+  local cancellation, retry and deletion, and preservation across empty and
+  competing server preparation lists.
+- M4 offline tests cover download API/media requests, Room v1->v2->v3->v4->v5 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,
   WorkManager unique work/worker execution/ownership/revocation/cancellation,

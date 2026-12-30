@@ -1,8 +1,8 @@
 package blue.mariner.mariner.core.offline
 
-/** Pure mapping from server metadata into additive offline rows. */
+/** Pure mapping from download metadata into additive offline rows. */
 internal object OfflineDownloadMapping {
-    fun newFromServer(metadata: OfflineDownloadMetadata, now: Long): OfflineDownloadEntity {
+    fun newRow(metadata: OfflineDownloadMetadata, now: Long): OfflineDownloadEntity {
         val localState = when (metadata.serverStatus) {
             DownloadServerStatus.FAILED,
             DownloadServerStatus.CANCELLED -> DownloadLocalState.FAILED
@@ -42,7 +42,8 @@ internal object OfflineDownloadMapping {
             hdr = metadata.hdr,
             deliveredMode = metadata.deliveredMode.orEmpty(),
             subtitleTrackId = metadata.subtitleTrackId.orEmpty(),
-            remoteCleanupPending = false
+            remoteCleanupPending = false,
+            isOriginal = metadata.isOriginal
         )
     }
 

@@ -25,7 +25,8 @@ data class OfflineLocalCopy(
     val sizeBytes: Long,
     val expiresAt: Long?,
     val resume: OfflinePlaybackStateEntity? = null,
-    val writer: OfflinePlaybackWriter? = null
+    val writer: OfflinePlaybackWriter? = null,
+    val isOriginal: Boolean = false
 )
 
 /** A download operation with its existing row and uncommitted staging file. */

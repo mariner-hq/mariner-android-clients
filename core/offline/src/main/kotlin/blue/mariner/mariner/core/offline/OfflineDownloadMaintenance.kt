@@ -73,7 +73,8 @@ internal class OfflineDownloadMaintenance(
                 return OfflineDeleteOutcome(deleted = false, pending = false)
             }
             val marked = row.deleting(clock()).copy(
-                remoteCleanupPending = cleaner != null || row.remoteCleanupPending
+                remoteCleanupPending = !row.isOriginal &&
+                    (cleaner != null || row.remoteCleanupPending)
             )
             database.withTransaction {
                 downloads.upsert(marked)
@@ -115,7 +116,7 @@ internal class OfflineDownloadMaintenance(
         cleaner: OfflineRemoteDownloadCleaner?
     ): Boolean {
         val remote = mutation.withLock {
-            rows.filter { it.remoteCleanupPending && currentMarker(it) != null }
+            rows.filter { !it.isOriginal && it.remoteCleanupPending && currentMarker(it) != null }
         }
         val remoteOk = remote.isNotEmpty() && cleaner != null && runRemoteCleaner(cleaner, remote)
         return mutation.withLock {
@@ -141,7 +142,7 @@ internal class OfflineDownloadMaintenance(
         now: Long
     ): Boolean {
         val localOk = deleteLocalVerified(row)
-        val pending = row.remoteCleanupPending && !remoteOk
+        val pending = !row.isOriginal && row.remoteCleanupPending && !remoteOk
         val deleted = localOk && !pending
         database.withTransaction {
             playbackStates.delete(row.serverKey, row.accountId, row.itemId)

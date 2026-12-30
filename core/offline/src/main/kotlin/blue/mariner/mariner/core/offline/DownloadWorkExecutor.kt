@@ -73,7 +73,8 @@ class DownloadWorkExecutor(
                     downloadId = request.downloadId,
                     container = staged.container,
                     expectedSizeBytes = row.finalSizeBytes.takeIf { it > 0 }
-                        ?: row.expectedSizeBytes
+                        ?: row.expectedSizeBytes,
+                    isOriginal = row.isOriginal
                 ),
                 destination = staged.stagedFile.stagingFile,
                 onProgress = { progress ->

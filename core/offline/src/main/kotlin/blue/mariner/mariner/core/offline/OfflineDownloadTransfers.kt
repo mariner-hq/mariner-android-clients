@@ -73,6 +73,12 @@ internal class OfflineDownloadTransfers(
         mutation.withLock {
             val item = Item(serverKey, accountId, itemId)
             val row = eligible(item, downloadId) ?: return@withLock null
+            if (row.isOriginal &&
+                row.localState == DownloadLocalState.FAILED &&
+                row.error == OfflineDownloadErrorCodes.CANCELLED
+            ) {
+                return@withLock null
+            }
             if (row.localState == DownloadLocalState.READY && row.relativePath.isNotBlank()) {
                 return@withLock null
             }
