@@ -2,6 +2,7 @@ package blue.mariner.mariner.downloads
 
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.offline.OfflineDeleteDownloadOutcome
 import blue.mariner.mariner.offline.OfflineDownloadActionOutcome
@@ -12,7 +13,10 @@ import blue.mariner.mariner.offline.OfflineSyncOutcome
 import kotlinx.coroutines.CancellationException
 
 /** Runs requests for the captured session. Only the ViewModel publishes results. */
-internal class DownloadsRequests(private val gateway: OfflineDownloadsGateway) {
+internal class DownloadsRequests(
+    private val gateway: OfflineDownloadsGateway,
+    private val clock: DownloadsClock
+) {
     data class RefreshResult(val pendingPurge: Boolean, val failure: OfflineDownloadFailure?)
 
     suspend fun refresh(
@@ -104,22 +108,28 @@ internal class DownloadsRequests(private val gateway: OfflineDownloadsGateway) {
         OfflineDownloadFailure.Local(OfflineDownloadLocalErrorCodes.ACCOUNT_UNAVAILABLE)
     }
 
-    suspend fun localPlaybackError(session: Session, itemId: String): Int? {
+    suspend fun localPlaybackError(session: Session, row: OfflineDownloadEntity): Int? {
         val error = try {
-            val copy = gateway.localCopy(session, itemId)
-            val now = System.currentTimeMillis()
+            val copy = gateway.localCopy(session, row.itemId)
+            // Writer validation can reject an expired copy before returning its metadata.
+            val now = clock.nowMillis()
             when {
+                row.isExpired(now) || copy?.expiresAt?.let { it <= now } == true ->
+                    R.string.downloads_errorExpired
                 copy == null ||
                     !copy.file.isFile ||
                     (copy.sizeBytes > 0L && copy.file.length() != copy.sizeBytes) ->
                     R.string.downloads_errorLocalMissing
-                copy.expiresAt?.let { it <= now } == true -> R.string.downloads_errorExpired
                 else -> return null
             }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (_: Exception) {
-            R.string.downloads_errorLocalMissing
+            if (row.isExpired(clock.nowMillis())) {
+                R.string.downloads_errorExpired
+            } else {
+                R.string.downloads_errorLocalMissing
+            }
         }
         try {
             gateway.restoreLocalCatalogue(session)

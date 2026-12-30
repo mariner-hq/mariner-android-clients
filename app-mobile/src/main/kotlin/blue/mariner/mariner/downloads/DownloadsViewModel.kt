@@ -19,6 +19,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -33,13 +34,14 @@ class DownloadsViewModel @Inject constructor(
     private val contentMapper: DownloadsContentMapper,
     private val errorMessages: MarinerErrorMessages,
     private val refreshTicker: DownloadsRefreshTicker,
+    private val clock: DownloadsClock,
     private val invalidations: ViewerInvalidationBus,
     @ApplicationContext private val context: Context
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(DownloadsUiState())
     val uiState: StateFlow<DownloadsUiState> = mutableState.asStateFlow()
 
-    private val requests = DownloadsRequests(downloadsGateway)
+    private val requests = DownloadsRequests(downloadsGateway, clock)
     private var initialized = false
     private var observedFence: SessionSignOutFence? = null
 
@@ -48,6 +50,7 @@ class DownloadsViewModel @Inject constructor(
     private var observeJob: Job? = null
     private var loadJob: Job? = null
     private var pollJob: Job? = null
+    private var expiryJob: Job? = null
     private var rows: List<OfflineDownloadEntity> = emptyList()
     private var initialSyncDone = false
     private var foreground = true
@@ -84,12 +87,13 @@ class DownloadsViewModel @Inject constructor(
         if (foreground) return
         foreground = true
         if (currentSession == null) return
+        publishRows(accountGeneration)
         viewerRefresh.request { refresh() }
-        updatePolling(accountGeneration)
     }
 
     fun onBackground() {
         foreground = false
+        expiryJob?.cancel()
         viewerRefresh.clearPending()
         stopPolling()
     }
@@ -144,7 +148,9 @@ class DownloadsViewModel @Inject constructor(
 
     fun playLocal(itemId: String) {
         val item = findItem(itemId) ?: return
-        if (pendingPurge || !item.canPlayLocal) return
+        if (pendingPurge || (!item.canPlayLocal && item.status != DownloadStatus.Expired)) return
+        val row = rows.firstOrNull { it.itemId == itemId && it.downloadId == item.downloadId }
+            ?: return
         val session = currentSession ?: return
         val operation = accountGeneration
         if (itemId in mutableState.value.busyItemIds) return
@@ -154,7 +160,7 @@ class DownloadsViewModel @Inject constructor(
         viewModelScope.launch {
             if (!isCurrentOwner(operation)) return@launch
             val invalidMessage =
-                requests.localPlaybackError(session, itemId)?.let(context::getString)
+                requests.localPlaybackError(session, row)?.let(context::getString)
             if (!isCurrentOwner(operation)) return@launch
             mutableState.update { state ->
                 state.copy(
@@ -186,6 +192,7 @@ class DownloadsViewModel @Inject constructor(
         val session = sessionGateway.session.value
         currentSession = session
         accountGeneration += 1
+        expiryJob?.cancel()
         observeJob?.cancel()
         observeJob = null
         viewerRefresh.clearPending()
@@ -253,7 +260,7 @@ class DownloadsViewModel @Inject constructor(
                 observeJob = null
                 rows = emptyList()
             }
-            val items = rows.map(contentMapper::map)
+            val items = mapRows(operation)
             mutableState.update { state ->
                 if (pendingPurge) {
                     state.copy(
@@ -292,7 +299,7 @@ class DownloadsViewModel @Inject constructor(
             stopPolling()
             return
         }
-        val items = rows.map(contentMapper::map)
+        val items = mapRows(operation)
         mutableState.update { state ->
             if (state.content == DownloadsContentState.PendingDeletion) return@update state
             val content = when {
@@ -304,6 +311,26 @@ class DownloadsViewModel @Inject constructor(
             state.copy(content = content)
         }
         updatePolling(operation)
+    }
+
+    private fun mapRows(operation: Long): List<DownloadItemUi> {
+        expiryJob?.cancel()
+        val now = clock.nowMillis()
+        val items = rows.map { contentMapper.map(it, now) }
+        if (!foreground || pendingPurge) return items
+        val deadline = rows.indices.minOfOrNull { index ->
+            when (items[index].status) {
+                DownloadStatus.Expired, DownloadStatus.Deleting -> Long.MAX_VALUE
+                else -> rows[index].expiresAt ?: Long.MAX_VALUE
+            }
+        }
+        if (deadline != null && deadline != Long.MAX_VALUE) {
+            expiryJob = viewModelScope.launch {
+                delay((deadline - clock.nowMillis()).coerceAtLeast(1L))
+                if (foreground) publishRows(operation)
+            }
+        }
+        return items
     }
 
     private fun updatePolling(operation: Long) {
@@ -331,7 +358,8 @@ class DownloadsViewModel @Inject constructor(
 
     private fun isActivePreparation(entity: OfflineDownloadEntity): Boolean {
         if (entity.serverStatus !in DownloadsActiveStatuses.serverStatuses) return false
-        return contentMapper.statusOf(entity) in DownloadsActiveStatuses.preparationStatuses
+        val status = contentMapper.statusOf(entity, clock.nowMillis())
+        return status in DownloadsActiveStatuses.preparationStatuses
     }
 
     private fun stopPolling() {
