@@ -6,14 +6,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -68,7 +69,8 @@ fun DownloadOptionsScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.downloads_optionsTitle),
@@ -99,8 +101,8 @@ fun DownloadOptionsScreen(
                 onSelectTier = onSelectTier,
                 onSelectCodec = onSelectCodec,
                 onSubmit = onSubmit,
-                onRetry = onRetry,
                 modifier = Modifier
+                    .widthIn(max = MarinerSpacing.maxContentWidth)
                     .fillMaxWidth()
                     .weight(1f)
             )
@@ -117,7 +119,6 @@ private fun DownloadOptionsLoaded(
     onSelectTier: (String) -> Unit,
     onSelectCodec: (String) -> Unit,
     onSubmit: () -> Unit,
-    onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val displayTitle = state.title.trim().ifEmpty { stringResource(R.string.detail_untitled) }
@@ -190,10 +191,7 @@ private fun DownloadModeSelector(
 ) {
     val details = options.originalDetails ?: return
     val original = options.mode == DownloadMode.Original
-    Column(
-        modifier = Modifier.selectableGroup(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
-    ) {
+    DownloadChoiceGroup {
         if (options.hasPrepared) {
             val prepared = stringResource(R.string.downloads_prepared)
             val note = stringResource(R.string.downloads_preparedNote)
@@ -202,7 +200,6 @@ private fun DownloadModeSelector(
                 details = note,
                 selected = !original,
                 enabled = !state.isSubmitting,
-                selectDescription = "$prepared. $note",
                 onClick = { onSelectMode(DownloadMode.Prepared) }
             )
         }
@@ -213,7 +210,6 @@ private fun DownloadModeSelector(
             selected = original,
             enabled = !state.isSubmitting &&
                 options.available(DownloadMode.Original, state.existing),
-            selectDescription = "$label. $details",
             onClick = { onSelectMode(DownloadMode.Original) }
         )
     }
@@ -244,34 +240,38 @@ private fun DownloadOptionsForm(
         }
         if (!original && options.tiers.isNotEmpty()) {
             SectionHeading(stringResource(R.string.downloads_optionsTiers))
-            options.tiers.forEach { tier ->
-                DownloadOptionRow(
-                    label = tier.name,
-                    details = tier.details,
-                    selected = tier.name == options.selectedTierName,
-                    enabled = !state.isSubmitting,
-                    selectDescription = stringResource(
-                        R.string.downloads_optionsSelectTier,
-                        tier.name
-                    ),
-                    onClick = { onSelectTier(tier.name) }
-                )
+            DownloadChoiceGroup {
+                options.tiers.forEach { tier ->
+                    DownloadOptionRow(
+                        label = tier.name,
+                        details = tier.details,
+                        selected = tier.name == options.selectedTierName,
+                        enabled = !state.isSubmitting,
+                        selectDescription = stringResource(
+                            R.string.downloads_optionsSelectTier,
+                            tier.name
+                        ),
+                        onClick = { onSelectTier(tier.name) }
+                    )
+                }
             }
         }
         if (!original && options.codecs.isNotEmpty()) {
             SectionHeading(stringResource(R.string.downloads_optionsCodecs))
-            options.codecs.forEach { codec ->
-                DownloadOptionRow(
-                    label = codec.label,
-                    details = codec.details,
-                    selected = codec.videoCodec == options.selectedCodecVideo,
-                    enabled = !state.isSubmitting,
-                    selectDescription = stringResource(
-                        R.string.downloads_optionsSelectCodec,
-                        codec.label
-                    ),
-                    onClick = { onSelectCodec(codec.videoCodec) }
-                )
+            DownloadChoiceGroup {
+                options.codecs.forEach { codec ->
+                    DownloadOptionRow(
+                        label = codec.label,
+                        details = codec.details,
+                        selected = codec.videoCodec == options.selectedCodecVideo,
+                        enabled = !state.isSubmitting,
+                        selectDescription = stringResource(
+                            R.string.downloads_optionsSelectCodec,
+                            codec.label
+                        ),
+                        onClick = { onSelectCodec(codec.videoCodec) }
+                    )
+                }
             }
         }
         if (!options.available(options.mode, state.existing)) return@Column

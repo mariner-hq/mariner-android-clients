@@ -1,25 +1,31 @@
 package blue.mariner.mariner.downloads
 
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
+import java.io.File
 import kotlinx.coroutines.cancel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -316,6 +322,28 @@ internal class DownloadsScreenTest : DownloadsScreenFixture() {
         showDownloads(heat().copy(pendingDelete = pending))
         text(R.string.downloads_deleteOriginalMessage, "Heat").assertIsDisplayed()
         text(R.string.downloads_deleteMessage, "Heat").assertDoesNotExist()
+        captureDialog("original")
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `prepared removal explains server scope and keeps cancel reachable at double size`() {
+        val pending = DownloadDeleteConfirmation("item-1", "Heat")
+        showDownloads(heat().copy(pendingDelete = pending))
+        text(R.string.downloads_deleteMessage, "Heat").performScrollTo().assertIsDisplayed()
+        text(R.string.downloads_deleteOriginalMessage, "Heat").assertDoesNotExist()
+        description(R.string.downloads_deleteConfirm).assertIsDisplayed()
+        captureDialog("preparedRTL")
+        text(R.string.common_cancel).assertIsDisplayed().clickTouchTarget()
+        assertEquals(1, recorder.dismisses)
+        assertEquals(0, recorder.confirms)
+    }
+
+    private fun captureDialog(name: String) {
+        val bitmap = composeRule.onNode(isDialog()).captureToImage().asAndroidBitmap()
+        val file = File("build/outputs/downloads-previews/delete-$name.png")
+        file.parentFile?.mkdirs()
+        file.outputStream().use { assertTrue(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
     }
 
     @Test

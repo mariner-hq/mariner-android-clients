@@ -1,18 +1,31 @@
 package blue.mariner.mariner.downloads
 
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.view.View
+import android.view.accessibility.AccessibilityManager
+import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.offline.DownloadLocalState
 import blue.mariner.mariner.core.offline.DownloadServerStatus
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -28,6 +41,7 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     private val selectedModes = mutableListOf<DownloadMode>()
     private val selectedTiers = mutableListOf<String>()
     private val selectedCodecs = mutableListOf<String>()
+    private var host: View? = null
 
     private fun loaded(
         options: DownloadOptionsContent = optionsMapper.map(sampleDownloadOptions())
@@ -39,17 +53,92 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
 
     private fun showOptions(state: () -> DownloadOptionsUiState) {
         show {
-            DownloadOptionsScreen(
-                state = state(),
-                onBack = {},
-                onRetry = { retries++ },
-                onOpenDownloads = { opens++ },
-                onSelectMode = { selectedModes += it },
-                onSelectTier = { selectedTiers += it },
-                onSelectCodec = { selectedCodecs += it },
-                onSubmit = { submits++ }
-            )
+            host = LocalView.current
+            Surface(color = MarinerPalette.Background) {
+                DownloadOptionsScreen(
+                    state = state(),
+                    onBack = {},
+                    onRetry = { retries++ },
+                    onOpenDownloads = { opens++ },
+                    onSelectMode = { selectedModes += it },
+                    onSelectTier = { selectedTiers += it },
+                    onSelectCodec = { selectedCodecs += it },
+                    onSubmit = { submits++ }
+                )
+            }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "en-w390dp-h844dp")
+    fun `mode labels expose the current choice on Android and in Compose`() {
+        val manager = shadowOf(context.getSystemService(AccessibilityManager::class.java))
+        manager.setEnabled(true)
+        manager.setEnabledAccessibilityServiceList(listOf(AccessibilityServiceInfo()))
+        try {
+            val options = optionsMapper.map(sampleDownloadOptions())
+            val mode = mutableStateOf(options.mode)
+            showOptions { loaded(options.copy(mode = mode.value)) }
+            text(R.string.downloads_prepared).assertIsDisplayed()
+            composeRule.captureContent(File("build/outputs/downloads-previews/options.png"), 10)
+            fun checkChoice(id: Int, selected: Boolean) {
+                val row = text(id)
+                if (selected) row.assertIsSelected() else row.assertIsNotSelected()
+                val node = row.fetchSemanticsNode()
+                val provider = requireNotNull(host?.accessibilityNodeProvider)
+                val info = requireNotNull(provider.createAccessibilityNodeInfo(node.id))
+                assertEquals(context.getString(id), info.text?.toString())
+                assertEquals("android.widget.RadioButton", info.className)
+                if (!selected) assertTrue(info.isClickable)
+                assertTrue(info.isCheckable)
+                val expected = if (selected) {
+                    AccessibilityNodeInfo.CHECKED_STATE_TRUE
+                } else {
+                    AccessibilityNodeInfo.CHECKED_STATE_FALSE
+                }
+                assertEquals(expected, info.getChecked())
+            }
+            checkChoice(R.string.downloads_prepared, true)
+            checkChoice(R.string.downloads_original, false)
+            val original = text(R.string.downloads_original).fetchSemanticsNode()
+            composeRule.runOnIdle {
+                val provider = requireNotNull(host?.accessibilityNodeProvider)
+                assertTrue(
+                    provider.performAction(original.id, AccessibilityNodeInfo.ACTION_CLICK, null)
+                )
+            }
+            composeRule.runOnIdle { mode.value = selectedModes.single() }
+            checkChoice(R.string.downloads_original, true)
+            checkChoice(R.string.downloads_prepared, false)
+            text(R.string.downloads_saveOriginal).assertIsDisplayed()
+            text(R.string.downloads_prepared).clickTouchTarget()
+            composeRule.runOnIdle { mode.value = selectedModes.last() }
+            checkChoice(R.string.downloads_prepared, true)
+            checkChoice(R.string.downloads_original, false)
+            text(R.string.downloads_optionsSubmit).assertIsDisplayed()
+        } finally {
+            manager.setEnabledAccessibilityServiceList(emptyList())
+            manager.setEnabled(false)
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `double size Arabic mode choices and original save remain reachable`() {
+        val options = optionsMapper.map(sampleDownloadOptions())
+        val mode = mutableStateOf(options.mode)
+        showOptions { loaded(options.copy(mode = mode.value)) }
+        text(R.string.downloads_prepared).assertIsDisplayed().assertIsSelected()
+        composeRule.captureContent(File("build/outputs/downloads-previews/optionsRTL.png"), 10)
+        text(R.string.downloads_original).performScrollTo().clickTouchTarget()
+        composeRule.runOnIdle { mode.value = selectedModes.single() }
+        text(R.string.downloads_original).assertIsSelected()
+        text(R.string.downloads_optionsSubmit).assertDoesNotExist()
+        text(
+            R.string.downloads_saveOriginal
+        ).performScrollTo().assertIsDisplayed().clickTouchTarget()
+        assertEquals(1, submits)
+        composeRule.captureContent(File("build/outputs/downloads-previews/originalRTL.png"), 10)
     }
 
     @Test

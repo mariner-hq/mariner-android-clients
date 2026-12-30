@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -30,7 +31,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-/** Visual weight for a Downloads action pill. */
+/** Visual weight for a Downloads action. */
 internal enum class DownloadActionTone {
     Primary,
     Secondary,
@@ -38,7 +39,7 @@ internal enum class DownloadActionTone {
 }
 
 /**
- * Compact icon-and-label action pill with a 48dp minimum target. Primary uses
+ * Compact icon-and-label action with a 48dp minimum target. Primary uses
  * the Port Light brand accent, secondary is quiet tonal fill and destructive
  * stays a plain error-tinted action without a heavy outline.
  */
@@ -55,7 +56,7 @@ internal fun DownloadActionButton(
     val containerColor = when {
         !enabled -> MarinerPalette.SurfaceContainerLow
         tone == DownloadActionTone.Primary -> MarinerPalette.PortLightActionContainer
-        tone == DownloadActionTone.Secondary -> MarinerPalette.SurfaceContainerHigh
+        tone == DownloadActionTone.Secondary -> MarinerPalette.SurfaceContainer
         else -> Color.Transparent
     }
     val contentColor = when {
@@ -64,7 +65,7 @@ internal fun DownloadActionButton(
         tone == DownloadActionTone.Destructive -> MarinerPalette.Error
         else -> MarinerPalette.TextFoam
     }
-    val shape = RoundedCornerShape(MarinerRadius.large)
+    val shape = RoundedCornerShape(MarinerRadius.medium)
     val label = description
     Box(
         modifier = modifier
@@ -98,7 +99,7 @@ internal fun DownloadActionButton(
             }
             Text(
                 text = text,
-                style = MaterialTheme.typography.labelLarge,
+                style = MaterialTheme.typography.titleMedium,
                 color = contentColor
             )
         }
@@ -132,6 +133,7 @@ internal fun DownloadActions(
                     item.title
                 ),
                 tone = DownloadActionTone.Primary,
+                modifier = Modifier.widthIn(min = MarinerSpacing.minTouchTarget * 2.5f),
                 enabled = !busy
             )
         }

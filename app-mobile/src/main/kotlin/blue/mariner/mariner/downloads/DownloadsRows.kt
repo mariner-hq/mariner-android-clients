@@ -1,6 +1,5 @@
 package blue.mariner.mariner.downloads
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -26,6 +25,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,7 +80,7 @@ internal fun DownloadItemCard(
             horizontalArrangement = Arrangement.spacedBy(
                 if (compactHeight) MarinerSpacing.sm else MarinerSpacing.md
             ),
-            verticalAlignment = Alignment.Top
+            verticalAlignment = Alignment.CenterVertically
         ) {
             DownloadArtworkTile(
                 width = tileWidth,
@@ -88,46 +88,43 @@ internal fun DownloadItemCard(
             )
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(
-                    if (compactHeight) MarinerSpacing.xs else MarinerSpacing.sm
-                )
+                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
             ) {
                 Text(
                     text = item.title,
                     style = titleStyle,
-                    color = MarinerPalette.TextFoam
+                    color = MarinerPalette.TextFoam,
+                    modifier = Modifier.semantics { heading() }
                 )
-                if (summaryText.isNotEmpty()) {
-                    Text(
-                        text = summaryText,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-                DownloadStatusLine(item)
-                item.waitingLabel?.takeIf { it.isNotBlank() }?.let { message ->
-                    DownloadWaitingNotice(message)
-                }
-                item.errorLabel?.takeIf { it.isNotBlank() }?.let { message ->
-                    DownloadErrorNotice(message)
-                }
-                DownloadProgress(item = item, progressLabel = progressLabel)
-                if (busy) {
-                    DownloadBusyIndicator()
-                }
-                DownloadActions(
-                    item = item,
-                    busy = busy,
-                    expanded = expanded,
-                    onCancel = onCancel,
-                    onRetry = onRetry,
-                    onDetails = onDetails,
-                    onPlayLocal = onPlayLocal,
-                    modifier = Modifier.padding(
-                        top = if (compactHeight) MarinerSpacing.xs else MarinerSpacing.sm
-                    )
-                )
+                if (!accessible) DownloadSummary(item, summaryText)
             }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = MarinerSpacing.sm),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+        ) {
+            if (accessible) DownloadSummary(item, summaryText)
+            item.waitingLabel?.takeIf { it.isNotBlank() }?.let { message ->
+                DownloadWaitingNotice(message)
+            }
+            item.errorLabel?.takeIf { it.isNotBlank() }?.let { message ->
+                DownloadErrorNotice(message)
+            }
+            DownloadProgress(item = item, progressLabel = progressLabel)
+            if (busy) {
+                DownloadBusyIndicator()
+            }
+            DownloadActions(
+                item = item,
+                busy = busy,
+                expanded = expanded,
+                onCancel = onCancel,
+                onRetry = onRetry,
+                onDetails = onDetails,
+                onPlayLocal = onPlayLocal
+            )
         }
         if (expanded) {
             DownloadDetailsPanel(
@@ -137,6 +134,18 @@ internal fun DownloadItemCard(
                 modifier = Modifier.padding(top = MarinerSpacing.sm)
             )
         }
+    }
+}
+
+@Composable
+private fun DownloadSummary(item: DownloadItemUi, summary: String) {
+    DownloadStatusLine(item)
+    if (summary.isNotEmpty()) {
+        Text(
+            text = summary,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MarinerPalette.OnSurfaceVariant
+        )
     }
 }
 
@@ -152,11 +161,7 @@ private fun DownloadArtworkTile(
             .size(width = width, height = height)
             .testTag("download-artwork-tile"),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant.copy(alpha = 0.32f)
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Box(
             modifier = Modifier
@@ -228,7 +233,7 @@ private fun DownloadProgress(item: DownloadItemUi, progressLabel: String?) {
                 progressLabel?.let { label ->
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelMedium,
+                        style = MaterialTheme.typography.labelLarge,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -262,7 +267,7 @@ private fun DownloadBusyIndicator(modifier: Modifier = Modifier) {
         )
         Text(
             text = stringResource(R.string.downloads_busy),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelLarge,
             color = MarinerPalette.PortLightForeground,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
         )
@@ -273,7 +278,7 @@ private fun DownloadBusyIndicator(modifier: Modifier = Modifier) {
 private fun DownloadWaitingNotice(message: String, modifier: Modifier = Modifier) {
     Text(
         text = message,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
         color = MarinerPalette.Warning,
         modifier = modifier
             .fillMaxWidth()
@@ -285,7 +290,7 @@ private fun DownloadWaitingNotice(message: String, modifier: Modifier = Modifier
 private fun DownloadErrorNotice(message: String, modifier: Modifier = Modifier) {
     Text(
         text = message,
-        style = MaterialTheme.typography.bodySmall,
+        style = MaterialTheme.typography.bodyMedium,
         color = MarinerPalette.Error,
         modifier = modifier
             .fillMaxWidth()
