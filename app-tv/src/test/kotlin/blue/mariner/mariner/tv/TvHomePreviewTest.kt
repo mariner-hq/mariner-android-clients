@@ -18,6 +18,7 @@ import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.home.TV_HOME_PLAY_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
+import blue.mariner.mariner.tv.home.TV_HOME_STAGE_TAG
 import blue.mariner.mariner.tv.home.TvHomeCardUi
 import blue.mariner.mariner.tv.home.TvHomeContentUi
 import blue.mariner.mariner.tv.home.TvHomeRowUi
@@ -27,6 +28,7 @@ import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
 import java.io.File
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -326,12 +328,18 @@ class TvHomePreviewTest {
         composeRule.waitForArtwork(requested)
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
         capturePreview("tv_home_1280x720_ltr.png")
+        val beforeFocus = requested.toList()
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithText("Amber Coast").assertIsFocused()
             .performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.onNodeWithText("Night Signal").assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_STAGE_TAG).assertExists()
         capturePreview("tv_home_1280x720_shelf_focus.png")
+        composeRule.onNodeWithText("Night Signal").performKeyInput { pressKey(Key.DirectionUp) }
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
+        composeRule.onNodeWithTag(TV_HOME_STAGE_TAG).assertDoesNotExist()
+        assertEquals("shelf previews must reuse loaded artwork", beforeFocus, requested)
     }
 
     @Test
@@ -353,6 +361,10 @@ class TvHomePreviewTest {
         setHome(populatedState(arabic = true), rtl = true)
         composeRule.waitForArtwork(requested)
         capturePreview("tv_home_1280x720_rtl_150.png")
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("الساحل الكهرماني").assertIsFocused()
+        capturePreview("tv_home_1280x720_rtl_150_focus.png")
     }
 
     @Test
@@ -360,6 +372,10 @@ class TvHomePreviewTest {
         setHome(populatedState(withArtwork = false))
         composeRule.waitForIdle()
         capturePreview("tv_home_1280x720_missing_art.png")
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Amber Coast").assertIsFocused()
+        capturePreview("tv_home_1280x720_missing_art_focus.png")
     }
 
     @Test

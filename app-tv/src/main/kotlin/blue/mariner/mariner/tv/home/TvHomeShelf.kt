@@ -33,6 +33,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun TvHomeShelf(
     shelf: TvHomeShelf,
+    hasStage: Boolean,
     metrics: TvHomeLayoutMetrics,
     canvasStart: Dp,
     canvasEnd: Dp,
@@ -112,6 +113,7 @@ internal fun TvHomeShelf(
                     val target = TvHomeFocusTarget.Card(shelf.key, entry.key)
                     TvHomeCard(
                         card = entry.card,
+                        hasStage = hasStage,
                         target = target,
                         width = metrics.spacing.shelfCardWidth,
                         titleStyle = metrics.typography.cardTitle,

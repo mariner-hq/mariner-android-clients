@@ -21,6 +21,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.layout
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,6 +54,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun TvHomeHero(
     spotlight: TvHomeSpotlightUi,
+    preview: TvHomeCardUi?,
     metrics: TvHomeLayoutMetrics,
     displayName: String,
     isRefreshing: Boolean,
@@ -128,6 +131,7 @@ internal fun TvHomeHero(
         maxOf(spacing.heroSectionGap, MarinerSpacing.md)
     }
     val copyWidth = remember { mutableIntStateOf(0) }
+    val previewWidth = remember { mutableIntStateOf(0) }
     val refreshFocused = remember { mutableStateOf(false) }
     Box(
         modifier = modifier
@@ -173,7 +177,12 @@ internal fun TvHomeHero(
                     }
                 }
             )
-            TvHomeHeroScrim(isRtl, media, horizontalStart) { copyWidth.intValue }
+            if (preview != null) {
+                TvHomeStageArt(preview, viewportWidth, focus.state.previewRevision)
+            }
+            TvHomeHeroScrim(isRtl, media, horizontalStart) {
+                if (preview == null) copyWidth.intValue else previewWidth.intValue
+            }
         }
         Column(
             modifier = Modifier
@@ -242,8 +251,12 @@ internal fun TvHomeHero(
             }
             val chromeGap = if (isLargeText) spacing.heroChromeGap else MarinerSpacing.md
             Spacer(modifier = Modifier.height(chromeGap))
+            // Keep the spotlight measured and attached so Up can restore its
+            // exact focus target without moving the shelf under the viewer.
             Column(
                 modifier = Modifier.widthIn(max = textMaxWidth)
+                    .alpha(if (preview == null) 1f else 0f)
+                    .semantics { if (preview != null) hideFromAccessibility() }
                     .onSizeChanged { copyWidth.intValue = it.width },
                 horizontalAlignment = Alignment.Start
             ) {
@@ -303,7 +316,7 @@ internal fun TvHomeHero(
                             target = TvHomeFocusTarget.SpotlightPrimary,
                             metrics = metrics,
                             focus = focus,
-                            onClick = onPlay,
+                            onClick = { if (preview == null) onPlay() },
                             modifier = Modifier.testTag(TV_HOME_PLAY_TEST_TAG)
                         )
                     }
@@ -315,10 +328,30 @@ internal fun TvHomeHero(
                         target = TvHomeFocusTarget.SpotlightDetails,
                         metrics = metrics,
                         focus = focus,
-                        onClick = onDetails,
+                        onClick = { if (preview == null) onDetails() },
                         modifier = Modifier.testTag(TV_HOME_DETAILS_TEST_TAG)
                     )
                 }
+            }
+        }
+        if (preview != null) {
+            Box(
+                modifier = Modifier.matchParentSize().padding(
+                    start = horizontalStart,
+                    end = horizontalEnd,
+                    top = topPadding + MarinerSpacing.minTouchTarget,
+                    bottom = bottomPadding
+                ),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                TvHomeStageCopy(
+                    card = preview,
+                    titleStyle = titleStyle,
+                    metrics = metrics,
+                    media = media,
+                    modifier = Modifier.widthIn(max = textMaxWidth)
+                        .onSizeChanged { previewWidth.intValue = it.width }
+                )
             }
         }
     }

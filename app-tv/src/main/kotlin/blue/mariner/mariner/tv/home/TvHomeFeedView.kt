@@ -125,8 +125,12 @@ internal fun TvHomeFeed(
         ) {
             if (spotlight != null) {
                 item(key = HERO_ITEM_KEY) {
+                    val target = focus.state.focusedCard
+                    val preview = shelves.firstOrNull()?.takeIf { it.key == target?.shelfKey }
+                        ?.cards?.firstOrNull { it.key == target?.cardKey }?.card
                     TvHomeHero(
                         spotlight = spotlight,
+                        preview = preview,
                         metrics = metrics,
                         displayName = displayName,
                         isRefreshing = state.isRefreshing,
@@ -201,6 +205,7 @@ internal fun TvHomeFeed(
                     with(density) { extraPx.toDp() }
                 TvHomeShelf(
                     shelf = shelf,
+                    hasStage = index == 0 && spotlight != null,
                     metrics = metrics,
                     canvasStart = outerStart,
                     canvasEnd = outerEnd,

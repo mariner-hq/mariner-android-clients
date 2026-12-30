@@ -6,6 +6,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,16 @@ internal class TvHomeFocusState(private var saved: TvHomeFocusTarget? = null) {
     private val handles = mutableStateMapOf<TvHomeFocusTarget, TvHomeFocusHandle>()
     private var current by mutableStateOf<TvHomeFocusTarget?>(null)
     val cardFocused: Boolean by derivedStateOf { current is TvHomeFocusTarget.Card }
+    val focusedCard: TvHomeFocusTarget.Card? get() = current as? TvHomeFocusTarget.Card
+    var previewRevision by mutableIntStateOf(0)
+        private set
+
+    // A cold card can acquire focus before its normal image request finishes.
+    // Let the stage recheck the cache when that card leaves its placeholder.
+    fun onPlaceholderRemoved(target: TvHomeFocusTarget.Card) {
+        if (target == focusedCard) previewRevision++
+    }
+
     var pending by mutableStateOf<TvHomeFocusRequest?>(null)
     var initialFocusHandled = false
     val refresh = FocusRequester()

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +68,7 @@ import kotlin.math.roundToInt
 @Composable
 internal fun TvHomeCard(
     card: TvHomeCardUi,
+    hasStage: Boolean,
     target: TvHomeFocusTarget.Card,
     width: Dp,
     titleStyle: TextStyle,
@@ -78,7 +80,8 @@ internal fun TvHomeCard(
     val interactionSource = remember { MutableInteractionSource() }
     var focused by remember { mutableStateOf(false) }
     val openLabel = stringResource(R.string.tvHome_openCard, card.title)
-    val titleHeight = rememberTvHomeTitleHeight(card.title, titleStyle)
+    val titleLines = if (hasStage) 1 else 2
+    val titleHeight = rememberTvHomeTitleHeight(card.title, titleStyle, titleLines)
     val subtitle = card.subtitle?.trim().orEmpty()
     val metadata = card.metadata?.trim().orEmpty()
     val metadataSeparator = stringResource(R.string.tvCommon_listSeparator)
@@ -148,13 +151,15 @@ internal fun TvHomeCard(
                     }
                 }
             ) {
+                val showMetadata = !hasStage || !card.hasArtwork || focused || card.progress != null
                 TvHomeCardArtwork(
                     card = card,
                     target = target,
-                    subtitle = subtitle,
-                    metadata = metadata,
+                    subtitle = if (showMetadata) subtitle else "",
+                    metadata = if (showMetadata) metadata else "",
                     focused = focused,
-                    dimArtwork = focus.state.cardFocused && !focused
+                    dimArtwork = focus.state.cardFocused && !focused,
+                    onPlaceholderRemoved = { focus.state.onPlaceholderRemoved(target) }
                 )
                 Box(
                     modifier = Modifier
@@ -166,8 +171,8 @@ internal fun TvHomeCard(
                         text = card.title,
                         style = titleStyle,
                         color = MarinerPalette.TextFoam,
-                        minLines = 2,
-                        maxLines = 2,
+                        minLines = titleLines,
+                        maxLines = titleLines,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -183,7 +188,8 @@ private fun TvHomeCardArtwork(
     subtitle: String,
     metadata: String,
     focused: Boolean,
-    dimArtwork: Boolean
+    dimArtwork: Boolean,
+    onPlaceholderRemoved: () -> Unit
 ) {
     val noArtwork = stringResource(R.string.tvCommon_noArtwork)
     val clampedProgress = card.progress?.takeIf { it.isFinite() }?.coerceIn(0f, 1f)
@@ -203,6 +209,9 @@ private fun TvHomeCardArtwork(
             rendition = MarinerImageRendition.Card,
             modifier = Modifier.fillMaxSize(),
             placeholder = { state ->
+                DisposableEffect(target, card.artworkPath) {
+                    onDispose { onPlaceholderRemoved() }
+                }
                 PortLightMark(
                     modifier = Modifier.align(Alignment.Center)
                         .padding(bottom = MarinerSpacing.xl)
@@ -296,17 +305,17 @@ private fun TvHomeCardArtwork(
 }
 
 @Composable
-private fun rememberTvHomeTitleHeight(title: String, style: TextStyle): Dp {
+private fun rememberTvHomeTitleHeight(title: String, style: TextStyle, lines: Int): Dp {
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
     val textMeasurer = rememberTextMeasurer()
     val sample = title.ifEmpty { " " }
-    return remember(sample, style, density, layoutDirection, textMeasurer) {
+    return remember(sample, style, lines, density, layoutDirection, textMeasurer) {
         val heightPx = textMeasurer.measure(
-            text = "$sample\n$sample",
+            text = if (lines == 1) sample else "$sample\n$sample",
             style = style,
             overflow = TextOverflow.Ellipsis,
-            maxLines = 2
+            maxLines = lines
         ).size.height
         with(density) { heightPx.toDp() }
     }

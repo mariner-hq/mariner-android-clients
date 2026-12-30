@@ -49,6 +49,22 @@ class TvHomeFocusModelTest {
     }
 
     @Test
+    fun `only the live card finishing its image can refresh the stage`() {
+        val state = TvHomeFocusState()
+        val first = cardTarget(1)
+        val second = cardTarget(1, 2)
+        state.gained(first)
+        state.gained(second)
+        state.onPlaceholderRemoved(first)
+        assertEquals(0, state.previewRevision)
+        state.onPlaceholderRemoved(second)
+        assertEquals(1, state.previewRevision)
+        state.lost(second)
+        state.onPlaceholderRemoved(second)
+        assertEquals(1, state.previewRevision)
+    }
+
+    @Test
     fun `default focus prefers playable hero then details then first card`() {
         val shelves = buildTvHomeShelves(listOf(shelf(1), shelf(2)))
         assertEquals(
