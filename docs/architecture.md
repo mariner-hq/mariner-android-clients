@@ -435,6 +435,11 @@ debounce and dismisses the keyboard so loading and usable results appear
 without another Back through the animated inset transition. Validation uses
 the latest edit even before recomposition. If the automatic request for the
 same query and scope has started, submission reuses it and ends editing.
+With a blank query, Search offers Genres, People and Collections without
+starting a request. Directory selections and person results stay on the
+Search stack through Back and saved-state restoration. Library keeps its
+own history.
+
 Presentation
 states cover discovery, loading, error/retry, results with restrained inline
 suggestions, people-only with a people-scope action, tab-empty with a show-all
@@ -510,7 +515,7 @@ chrome that appears only after scrolling while the LazyColumn moves details
 below. The reading column stays bounded to the shared 720dp max width, wide
 landscape poses identity and a narrower actions column side by side when
 measured space and font scale allow, and secondary actions use quiet icon-led
-tonal tiles in one, two or three columns from available width and font scale;
+actions grouped on a single tonal surface in one, two or three columns;
 the last partial row expands evenly instead of stranding a single action, while
 large text collapses to full-width full-label rows. Item detail keeps Play plus
 the existing Download, Subtitles, Favorite, Add to collection and Watch
@@ -521,7 +526,9 @@ Light fallback, localized title, season metadata and overview, one or two
 columns from measured space, empty-season guidance); season detail uses a
 parent show eyebrow, season/year/episode-count hero metadata and artwork-led
 16:9 episode rows with the existing paginated loading, inline error and Load
-more states. Season cards and episode rows sit directly below the hero so
+more states. Episode rows show a progress bar and localized percentage
+when the season page supplies watch progress, without a per-episode fetch.
+Season cards and episode rows sit directly below the hero so
 series selection stays visible on the first viewport where measured space
 allows, followed by overview, genres and metadata sections. Short landscape
 viewports at standard text switch to a deliberate compact detail layout that

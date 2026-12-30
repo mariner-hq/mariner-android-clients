@@ -1,8 +1,8 @@
 package blue.mariner.mariner.discovery
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +25,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
+import blue.mariner.mariner.core.design.MarinerIconGlyph
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -47,11 +49,7 @@ internal fun BreadthArtworkPlaceholder(
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(MarinerRadius.small),
-        color = MarinerPalette.MaritimeInner,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.MaritimeInner
     ) {
         MarinerRemoteImage(
             path = artworkPath,
@@ -75,6 +73,7 @@ internal fun DiscoveryActionRow(
     metadata: String? = null,
     hasArtwork: Boolean = false,
     artworkPath: String? = null,
+    categoryIcon: MarinerIcon? = null,
     rowDescription: String? = null,
     openDescription: String? = null,
     onClick: (() -> Unit)? = null,
@@ -87,11 +86,7 @@ internal fun DiscoveryActionRow(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = shape,
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -119,14 +114,28 @@ internal fun DiscoveryActionRow(
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                BreadthArtworkPlaceholder(
-                    hasArtwork = hasArtwork,
-                    artworkPath = artworkPath,
-                    modifier = Modifier.size(
-                        width = MarinerSpacing.minTouchTarget,
-                        height = MarinerSpacing.minTouchTarget
+                val thumbnail = Modifier.size(MarinerSpacing.minTouchTarget)
+                if (categoryIcon != null && !hasArtwork && artworkPath.isNullOrBlank()) {
+                    Surface(
+                        modifier = thumbnail,
+                        shape = RoundedCornerShape(MarinerRadius.medium),
+                        color = MarinerPalette.SurfaceContainerHigh
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            MarinerIconGlyph(
+                                icon = categoryIcon,
+                                modifier = Modifier.size(MarinerSpacing.xxl),
+                                tint = MarinerPalette.PortLightForeground
+                            )
+                        }
+                    }
+                } else {
+                    BreadthArtworkPlaceholder(
+                        hasArtwork = hasArtwork,
+                        artworkPath = artworkPath,
+                        modifier = thumbnail
                     )
-                )
+                }
                 Column(
                     modifier = Modifier.weight(1f),
                     verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -139,15 +148,15 @@ internal fun DiscoveryActionRow(
                     subtitle?.takeIf(String::isNotBlank)?.let { text ->
                         Text(
                             text = text,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.OnSurfaceVariant
                         )
                     }
                     metadata?.takeIf(String::isNotBlank)?.let { text ->
                         Text(
                             text = text,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MarinerPalette.TextMuted
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.OnSurfaceVariant
                         )
                     }
                 }

@@ -66,6 +66,10 @@ that crosses the cap.
   at the same stack depth, checking owner cleanup and fresh Compose state.
   The Account preview checks layout and pixels after system bars are
   redispatched. The Downloads tooltip capture waits for a stable held press.
+- Search tests follow Genres, People and Collections from a blank query
+  into detail, restore the navigation state and check Back independently
+  of Library. Collection controls share a row on tablets and stack at
+  200% font scale on compact phones.
 - Search and Library use `SearchLibraryShellFixture` for the navigation host
   and visible artwork checks. Search owns its IME and request gates, while
   Library drives refresh through `LibraryRefreshFixture`.

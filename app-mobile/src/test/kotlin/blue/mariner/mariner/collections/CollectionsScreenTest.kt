@@ -53,6 +53,14 @@ class CollectionsScreenTest {
         val second = composeRule.onNodeWithText("Weekend 2").fetchSemanticsNode().boundsInRoot
         assertEquals(first.top, second.top, 1f)
         assertTrue(first.right < second.left)
+        val rename = composeRule.onAllNodesWithText(
+            context.getString(R.string.collections_rename)
+        )[0].fetchSemanticsNode().boundsInRoot
+        val delete = composeRule.onAllNodesWithText(
+            context.getString(R.string.collections_delete)
+        )[0].fetchSemanticsNode().boundsInRoot
+        assertEquals(rename.width, delete.width, 1f)
+        assertTrue(rename.right < delete.left && delete.right <= first.right)
         composeRule.onNodeWithText("Weekend 2").performClick()
         assertEquals("2", opened)
     }

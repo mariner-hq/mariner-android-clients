@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -14,9 +15,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +31,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
@@ -35,6 +39,7 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerTypography
 import blue.mariner.mariner.discovery.DiscoveryActionRow
 
 @Composable
@@ -106,6 +111,7 @@ internal fun CollectionsLoaded(
             MarinerPrimaryButton(
                 text = stringResource(R.string.collections_create),
                 onClick = onCreateClick,
+                useBrandAccent = true,
                 enabled = !state.isMutating
             )
             state.mutationError?.let { MutationErrorText(it) }
@@ -193,6 +199,7 @@ private fun CollectionHeader(
             MarinerPrimaryButton(
                 text = stringResource(R.string.collections_create),
                 onClick = onCreateClick,
+                useBrandAccent = true,
                 enabled = !state.isMutating
             )
             CollectionsRefreshButton(isRefreshing = loaded.isRefreshing, onRefresh = onRefresh)
@@ -257,33 +264,40 @@ private fun CollectionRow(
     )
     DiscoveryActionRow(
         title = collection.name,
+        categoryIcon = MarinerIcon.Collections,
         subtitle = collection.itemCountLabel,
         rowDescription = rowDescription,
         onClick = onOpen
     ) {
-        val actionWidth = if (LocalDensity.current.fontScale >= 1.5f) {
-            Modifier.fillMaxWidth()
-        } else {
-            Modifier
-        }
+        val stack = LocalDensity.current.fontScale >= 1.5f
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (stack) 1 else 2,
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
+            val actionWidth = Modifier.weight(1f)
             MarinerSecondaryButton(
                 text = renameLabel,
                 onClick = onRename,
                 enabled = !busy,
                 modifier = actionWidth.semantics { contentDescription = renameDescription }
             )
-            MarinerSecondaryButton(
-                text = deleteLabel,
+            TextButton(
                 onClick = onDelete,
                 enabled = !busy,
-                destructive = true,
-                modifier = actionWidth.semantics { contentDescription = deleteDescription }
-            )
+                colors = ButtonDefaults.textButtonColors(
+                    contentColor = MarinerPalette.accessibleContentFor(
+                        MarinerPalette.SurfaceContainerLow,
+                        MarinerPalette.Error
+                    )
+                ),
+                modifier = actionWidth
+                    .heightIn(min = MarinerSpacing.minTouchTarget)
+                    .semantics { contentDescription = deleteDescription }
+            ) {
+                Text(deleteLabel, style = MarinerTypography.action, textAlign = TextAlign.Center)
+            }
         }
     }
 }

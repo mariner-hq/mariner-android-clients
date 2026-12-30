@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
@@ -186,6 +187,7 @@ private fun MembershipRow(
     }
     DiscoveryActionRow(
         title = collection.name,
+        categoryIcon = MarinerIcon.Collections,
         subtitle = collection.itemCountLabel,
         metadata = stringResource(status)
     ) {
