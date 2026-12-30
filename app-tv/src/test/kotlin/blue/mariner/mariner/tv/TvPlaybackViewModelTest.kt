@@ -13,6 +13,7 @@ import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.tv.error.TvErrorMessages
+import blue.mariner.mariner.tv.playback.TvPlaybackChanges
 import blue.mariner.mariner.tv.playback.TvPlaybackClientSessionIdProvider
 import blue.mariner.mariner.tv.playback.TvPlaybackUiPhase
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
@@ -36,6 +37,87 @@ class TvPlaybackViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `late final after same viewer signs in again cannot invalidate Home`() = runTest {
+        val session = TvExpiryFixture()
+        val gateway = FakeTvGateway()
+        val engine = FakeTvPlaybackEngine()
+        val changes = TvPlaybackChanges()
+        val save = CompletableDeferred<Unit>()
+        gateway.updateHandler = { id, request ->
+            save.await()
+            sampleTvPlaybackState(id, request.positionSeconds)
+        }
+        val player = createTvPlaybackViewModel(context, gateway, session, engine, changes = changes)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        engine.positionMs = 42_000
+        player.close()
+        assertEquals(1, gateway.updateRequests.size)
+        val old = session.currentSignOutFence()
+        session.signOutFence.value = old.copy(generation = old.generation + 1)
+        save.complete(Unit)
+        assertNull(changes.changes.value)
+    }
+
+    @Test
+    fun `pause and duplicate close publish a single change only on exit`() = runTest {
+        val gateway = FakeTvGateway()
+        val resume = sampleTvPlaybackState()
+        val initial = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            initial.copy(
+                outcome = "applied",
+                revision = 9,
+                state = resume.copy(positionSeconds = 42.0)
+            )
+        }
+        val session = FakeTvSessionGateway()
+        val engine = FakeTvPlaybackEngine()
+        val changes = TvPlaybackChanges()
+        val player = createTvPlaybackViewModel(context, gateway, session, engine, changes = changes)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        engine.positionMs = 42_000
+        player.togglePlayPause()
+        assertEquals(1, gateway.mutations.size)
+        assertNull(changes.changes.value)
+        player.close()
+        val change = changes.changes.value
+        assertEquals(session.currentSignOutFence(), change?.account)
+        player.close()
+        assertEquals(change, changes.changes.value)
+        assertEquals(1, gateway.mutations.size)
+    }
+
+    @Test
+    fun `ignored legacy progress and sync conflict do not invalidate Home`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.updateHandler = { _, _ -> null }
+        val changes = TvPlaybackChanges()
+        suspend fun playAndClose() {
+            val engine = FakeTvPlaybackEngine()
+            val player = createTvPlaybackViewModel(
+                context,
+                gateway,
+                engine = engine,
+                changes = changes
+            )
+            player.loadAndAwaitPrepare(engine, "Arrival")
+            player.emitReadyAndAwaitState(engine)
+            engine.positionMs = 42_000
+            player.close()
+            assertNull(changes.changes.value)
+        }
+        playAndClose()
+        assertEquals(1, gateway.updateRequests.size)
+        val resume = sampleTvPlaybackState()
+        gateway.snapshot = PlaybackSyncResponse(1, "user-1", 8, resume, "current", true, "launch")
+        playAndClose()
+        assertEquals(1, gateway.mutations.size)
+    }
 
     @Test
     fun `resumed HLS ends and replays from content zero on the completion revision`() = runTest {

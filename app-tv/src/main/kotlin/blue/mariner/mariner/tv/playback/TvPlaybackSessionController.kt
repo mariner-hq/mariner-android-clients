@@ -42,7 +42,8 @@ internal class TvPlaybackSessionController(
     private val clientSessionIdProvider: TvPlaybackClientSessionIdProvider,
     private val timing: TvPlaybackTiming,
     private val context: Context,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val changes: TvPlaybackChanges
 ) {
     private val mutableState = MutableStateFlow(TvPlaybackUiState())
     val uiState: StateFlow<TvPlaybackUiState> = mutableState.asStateFlow()
@@ -55,7 +56,7 @@ internal class TvPlaybackSessionController(
         onUnauthorized = ::handleUnauthorizedFailure
     )
     private val resolver = TvPlaybackAttemptResolver(gateway, capabilities, progressSync)
-    private var observedAccount = activeAccount()
+    private var observedAccount = sessionGateway.currentSignOutFence()
     private var currentItemId: String? = null
     private var currentTitle = ""
     private var closed = false
@@ -171,6 +172,7 @@ internal class TvPlaybackSessionController(
         closed = true
         accountObserver.cancel()
         if (saveProgress) saveReadyPosition()
+        progressSync.publishAfterSaves(cleanupScope, changes)
         stopAttempt()
     }
 
@@ -220,7 +222,7 @@ internal class TvPlaybackSessionController(
 
         // Install the job before starting: Main.immediate can deliver events during prepare.
         val job = scope.launch(start = CoroutineStart.LAZY) {
-            val current = { id == generation && isActive && !closed && activeAccount() == account }
+            val current = { id == generation && isActive && !closed && isCurrentAccount(account) }
             try {
                 if (!current()) return@launch
                 val resolved = cached ?: resolver.resolveFresh(itemId, fixedStart, current)
@@ -493,8 +495,6 @@ internal class TvPlaybackSessionController(
         return seekableEnd != null && engineTargetMs > seekableEnd
     }
 
-    private fun activeAccount() = sessionGateway.currentSignOutFence()
-
     private fun isCurrentAccount(account: SessionSignOutFence?): Boolean =
-        account != null && activeAccount() == account
+        account != null && sessionGateway.currentSignOutFence() == account
 }

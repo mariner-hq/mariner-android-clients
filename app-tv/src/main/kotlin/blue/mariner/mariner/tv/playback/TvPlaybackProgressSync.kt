@@ -1,8 +1,11 @@
 package blue.mariner.mariner.tv.playback
 
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
+import blue.mariner.mariner.core.playback.PlaybackProgressGateway
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.session.SessionSignOutFence
@@ -25,6 +28,7 @@ internal class TvPlaybackProgressSync(
 ) {
     private val policy = PlaybackProgressPolicy()
     private val mutex = Mutex()
+    private var writes: PlaybackWrites? = null
     private var epoch: Long = 0L
     private var allowedPreviousFinalEpoch: Long? = null
 
@@ -32,15 +36,27 @@ internal class TvPlaybackProgressSync(
         private set
 
     fun reset(itemId: String? = null, account: SessionSignOutFence? = null) {
+        writes = null
         online?.invalidate()
         online = if (itemId != null && account != null) {
-            OnlinePlaybackProgress(gateway, itemId, account.userId) { isCurrentAccount(account) }
+            val progress = PlaybackWrites(gateway, account)
+            writes = progress
+            OnlinePlaybackProgress(progress, itemId, account.userId) { isCurrentAccount(account) }
         } else {
             null
         }
         epoch += 1
         allowedPreviousFinalEpoch = null
         policy.reset()
+    }
+
+    // Close can race a queued final, or skip it after a successful pause or Ended save.
+    fun publishAfterSaves(scope: CoroutineScope, changes: TvPlaybackChanges) {
+        scope.launch {
+            mutex.withLock {
+                writes?.savedAccount?.takeIf(isCurrentAccount)?.let(changes::publish)
+            }
+        }
     }
 
     /** Resets playback policy but lets an in-flight Ended final save still persist. */
@@ -90,4 +106,29 @@ internal class TvPlaybackProgressSync(
             }
         }
     }
+}
+
+// OnlinePlaybackProgress.save also returns normally for ignored writes and retired launches.
+private class PlaybackWrites(
+    private val gateway: PlaybackProgressGateway,
+    private val account: SessionSignOutFence
+) : PlaybackProgressGateway by gateway {
+    var savedAccount: SessionSignOutFence? = null
+        private set
+
+    override suspend fun updatePlaybackState(itemId: String, request: PlaybackUpdateRequest) =
+        gateway.updatePlaybackState(itemId, request)?.also {
+            if (it.mediaItemId == itemId) savedAccount = account
+        }
+
+    override suspend fun updatePlaybackSync(itemId: String, request: PlaybackSyncRequest) =
+        gateway.updatePlaybackSync(itemId, request).also {
+            if (
+                it.viewerId == account.userId &&
+                it.state?.mediaItemId == itemId &&
+                (it.outcome == "applied" || it.outcome == "duplicate")
+            ) {
+                savedAccount = account
+            }
+        }
 }
