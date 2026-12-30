@@ -4,6 +4,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -34,6 +35,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerHeadshotAvatar
@@ -64,26 +66,27 @@ internal fun TvSearchResults(
     val suggestionFocus = remember { FocusRequester() }
     val itemFocus = remember { FocusRequester() }
     val shelf = rememberLazyListState()
-    var focusedIndex by rememberSaveable { mutableIntStateOf(0) }
+    var focusedIndex by rememberSaveable { mutableIntStateOf(-1) }
     val targetIndex = focusedIndex.takeIf { it in result.items.indices } ?: 0
     val loadMoreFocus = remember { FocusRequester() }
     var loadMoreRequested by remember { mutableStateOf(false) }
     val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
     val resultCount = result.total.takeIf { it > 0 }
         ?: (result.items.size + result.people.size).toLong()
-    val firstResultFocus = when {
-        result.suggestion != null -> suggestionFocus
-        result.items.isNotEmpty() -> itemFocus
-        else -> fallbackFocus
-    }
     val navigation = LocalTvNavigationFocusScope.current
     LaunchedEffect(
-        firstResultFocus,
+        result.suggestion,
+        result.items.isEmpty(),
         result.isLoadingMore,
         result.loadMoreError,
         result.hasMore,
         result.nextOffset
     ) {
+        val firstResultFocus = when {
+            result.suggestion != null && focusedIndex !in result.items.indices -> suggestionFocus
+            result.items.isNotEmpty() -> itemFocus
+            else -> fallbackFocus
+        }
         val returningToPager = !result.isLoadingMore &&
             result.hasMore &&
             (loadMoreRequested || result.loadMoreError != null)
@@ -114,31 +117,33 @@ internal fun TvSearchResults(
             .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
     ) {
-        Row(
+        FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
+            itemVerticalAlignment = Alignment.CenterVertically
         ) {
             if (result.items.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.tvSearch_items),
-                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.OnSurface
                 )
             }
             if (hasLoadedResults) {
                 Text(
                     text = stringResource(R.string.tvSearch_resultCount, resultCount),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MarinerPalette.OnSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
             }
             result.suggestion?.let { suggestion ->
                 TvActionButton(
                     text = stringResource(R.string.tvSearch_suggestion, suggestion),
                     onClick = { onSuggestionClick(suggestion) },
-                    modifier = Modifier.focusRequester(suggestionFocus),
+                    modifier = Modifier.focusRequester(suggestionFocus)
+                        .onFocusChanged { if (it.isFocused) focusedIndex = -1 },
                     primary = false,
                     onClickLabel = stringResource(R.string.tvSearch_suggestionAction, suggestion)
                 )
@@ -179,12 +184,13 @@ internal fun TvSearchResults(
             ) {
                 Text(
                     text = stringResource(R.string.tvSearch_people),
-                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.OnSurface
                 )
                 Text(
                     text = stringResource(R.string.tvSearch_peopleReadOnly),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }

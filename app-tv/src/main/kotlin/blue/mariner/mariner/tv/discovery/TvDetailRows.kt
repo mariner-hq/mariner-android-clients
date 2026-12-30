@@ -125,8 +125,8 @@ internal fun TvDetailSeasonRow(
                 .heightIn(min = MarinerSpacing.minTouchTarget)
                 .padding(MarinerSpacing.sm)
                 .testTag(TV_DETAIL_SEASON_ROW_TEST_TAG),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.posterGap)
         ) {
             Surface(
                 modifier = Modifier
@@ -154,7 +154,7 @@ internal fun TvDetailSeasonRow(
                 season.subtitle?.trim()?.takeIf(String::isNotEmpty)?.let { subtitle ->
                     Text(
                         text = subtitle,
-                        style = metrics.typography.chromeLabel,
+                        style = metrics.typography.heroMetadata,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -202,8 +202,8 @@ internal fun TvDetailEpisodeRow(
                 .heightIn(min = MarinerSpacing.minTouchTarget)
                 .padding(MarinerSpacing.sm)
                 .testTag(TV_DETAIL_EPISODE_ROW_TEST_TAG),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(metrics.posterGap)
         ) {
             Surface(
                 modifier = Modifier
@@ -230,8 +230,8 @@ internal fun TvDetailEpisodeRow(
                     episode.episodeNumber?.let { number ->
                         Text(
                             text = stringResource(R.string.tvDetail_episodeNumber, number),
-                            style = metrics.typography.chromeLabel,
-                            color = MarinerPalette.PortLightForeground
+                            style = metrics.typography.heroMetadata,
+                            color = MarinerPalette.OnSurfaceVariant
                         )
                     }
                     if (episode.missing) {

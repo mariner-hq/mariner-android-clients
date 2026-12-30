@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -14,8 +16,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 
@@ -48,22 +52,44 @@ fun TvTopBar(
                 } else {
                     Modifier
                 }
-                TvActionButton(
-                    text = backText,
-                    onClick = onBack,
-                    modifier = backModifier,
-                    primary = false
-                )
+                TvBackControl(backText, onBack, backModifier)
             }
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleLarge,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.headlineSmall,
                 color = MarinerPalette.TextFoam,
                 modifier = Modifier
                     .weight(1f)
                     .semantics { heading() }
             )
             actions()
+        }
+    }
+}
+
+@Composable
+internal fun TvBackControl(text: String, onBack: () -> Unit, modifier: Modifier = Modifier) {
+    TvFocusableSurface(
+        onClick = onBack,
+        onClickLabel = text,
+        modifier = modifier,
+        containerColor = Color.Transparent,
+        shape = CircleShape,
+        idleBorder = null
+    ) {
+        Row(
+            modifier = Modifier.align(Alignment.Center).padding(MarinerSpacing.sm),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.xs),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TvBackArrow(Modifier.size(MarinerSpacing.xxl), tint = MarinerPalette.OnSurface)
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MarinerPalette.OnSurface
+            )
         }
     }
 }

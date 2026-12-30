@@ -1,9 +1,8 @@
 package blue.mariner.mariner.tv.browse
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -20,7 +19,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
@@ -44,7 +42,6 @@ import blue.mariner.mariner.tv.discovery.dedupeKey
 @Composable
 internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val kind = TvLibraryKind.from(library.type)
-    val accent = MarinerPalette.PortLightForeground
     TvFocusableSurface(
         onClick = onClick,
         onClickLabel = stringResource(R.string.tvHome_openLibrary, library.name),
@@ -54,26 +51,26 @@ internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, on
         shape = RoundedCornerShape(MarinerRadius.medium)
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth()
-                .background(
-                    Brush.verticalGradient(
-                        listOf(accent.copy(alpha = 0.12f), accent.copy(alpha = 0f))
-                    )
-                )
-                .padding(MarinerSpacing.lg),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
+            modifier = Modifier.fillMaxWidth().padding(MarinerSpacing.lg),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
         ) {
-            Box(
-                modifier = Modifier.fillMaxWidth().padding(vertical = MarinerSpacing.lg),
-                contentAlignment = Alignment.Center
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 MarinerIconGlyph(
                     icon = kind.icon,
                     contentDescription = library.typeLabel.takeUnless {
                         it.equals(library.name, ignoreCase = true)
                     },
-                    tint = accent,
-                    modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                    tint = MarinerPalette.OnSurface,
+                    modifier = Modifier.size(MarinerSpacing.xxl)
+                )
+                Text(
+                    library.countLabel,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
             }
             Text(
@@ -83,11 +80,6 @@ internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, on
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleLarge,
                 color = MarinerPalette.OnSurface
-            )
-            Text(
-                library.countLabel,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.OnSurfaceVariant
             )
         }
     }
@@ -145,7 +137,7 @@ internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick:
         title = entry.title,
         subtitle = entry.subtitle,
         metadata = entry.metadata,
-        artworkPath = entry.artworkPath,
+        artworkPath = entry.backdropPath?.trim()?.takeIf(String::isNotEmpty) ?: entry.artworkPath,
         artworkDescription = if (entry.hasArtwork) null else noArtwork,
         onClick = onClick,
         onClickLabel = stringResource(R.string.tvBrowse_openEntry, entry.title),

@@ -1,6 +1,5 @@
 package blue.mariner.mariner.tv.discovery
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -98,7 +97,7 @@ internal fun TvDetailHeroStage(
         TvDetailHeroScrim(isRtl = isRtl, media = media)
         Column(
             modifier = Modifier
-                .align(Alignment.TopCenter)
+                .align(Alignment.Center)
                 .width(frame.contentWidth)
                 .padding(
                     top = frame.topChromeHeight,
@@ -194,7 +193,7 @@ internal fun TvDetailHeroIdentity(
     val cleanOverview = overview?.trim()?.takeIf(String::isNotEmpty)
     val synopsisMaxLines = if (metrics.isLargeText) 2 else 3
     Row(
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.width(frame.heroCopyWidth),
         horizontalArrangement = Arrangement.spacedBy(metrics.posterGap),
         verticalAlignment = Alignment.Top
     ) {
@@ -209,14 +208,6 @@ internal fun TvDetailHeroIdentity(
                     MarinerPalette.SurfaceContainer
                 } else {
                     MarinerPalette.MaritimeInner
-                },
-                border = if (showMissingPoster) {
-                    null
-                } else {
-                    BorderStroke(
-                        MarinerSpacing.xs / 2,
-                        MarinerPalette.OnMedia.copy(alpha = 0.14f)
-                    )
                 }
             ) {
                 if (showMissingPoster) {
@@ -240,14 +231,14 @@ internal fun TvDetailHeroIdentity(
             }
         }
         Column(
-            modifier = Modifier.width(frame.heroCopyWidth),
+            modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
             eyebrow?.trim()?.takeIf(String::isNotEmpty)?.let { label ->
                 Text(
                     text = label,
                     style = metrics.typography.heroEyebrow,
-                    color = media.accent
+                    color = media.mutedContent
                 )
             }
             badge?.trim()?.takeIf(String::isNotEmpty)?.let { label ->
@@ -295,10 +286,12 @@ internal fun TvDetailHeroIdentity(
                     }
                 )
             }
+            actions()
             if (cleanOverview != null) {
                 var reportedOverflow by remember(cleanOverview) { mutableStateOf<Boolean?>(null) }
                 Text(
                     text = cleanOverview,
+                    modifier = Modifier.padding(top = MarinerSpacing.sm),
                     style = metrics.typography.rowBody,
                     color = media.content,
                     maxLines = synopsisMaxLines,
@@ -312,7 +305,6 @@ internal fun TvDetailHeroIdentity(
                     }
                 )
             }
-            actions()
         }
     }
 }

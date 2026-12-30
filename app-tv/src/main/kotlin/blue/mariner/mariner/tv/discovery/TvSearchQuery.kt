@@ -7,8 +7,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -21,7 +19,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -34,19 +31,15 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.unit.LayoutDirection
 import blue.mariner.mariner.core.design.MarinerIcon
-import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSearchTextField
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvActionButton
-import blue.mariner.mariner.tv.components.TvBackArrow
-import blue.mariner.mariner.tv.components.TvFocusableSurface
+import blue.mariner.mariner.tv.components.TvBackControl
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
@@ -103,22 +96,13 @@ internal fun TvSearchQuery(
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         val back = stringResource(R.string.tvCommon_back)
-        TvFocusableSurface(
-            onClick = onBack,
-            onClickLabel = back,
-            modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+        TvBackControl(
+            text = back,
+            onBack = onBack,
+            modifier = Modifier
                 .focusRequester(backFocus)
                 .focusProperties { down = queryFocus }
-                .semantics { contentDescription = back },
-            containerColor = Color.Transparent,
-            idleBorder = null,
-            shape = CircleShape
-        ) {
-            TvBackArrow(
-                modifier = Modifier.align(Alignment.Center).size(MarinerSpacing.xxl),
-                tint = MarinerPalette.OnSurface
-            )
-        }
+        )
         MarinerSearchTextField(
             state = queryState,
             leadingIcon = MarinerIcon.Search,
