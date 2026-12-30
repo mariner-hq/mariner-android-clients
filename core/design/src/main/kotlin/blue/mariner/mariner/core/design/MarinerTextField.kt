@@ -203,6 +203,8 @@ private fun MarinerOutlinedTextField(
     )
 }
 
+private const val MAX_PENDING_SECURE_EDITS = 64
+
 private class SecureFieldEdits(initialValue: String, private val report: (String) -> Unit) :
     InputTransformation {
     val state = TextFieldState(initialText = initialValue)
@@ -212,9 +214,12 @@ private class SecureFieldEdits(initialValue: String, private val report: (String
     // Report user edits before Enter or Done can run. Leave selection and composing
     // text in Compose's buffer, including when the parent echoes an earlier edit.
     override fun TextFieldBuffer.transformInput() {
-        val next = asCharSequence().toString()
-        if (next.contentEquals(originalText)) return
+        val text = asCharSequence()
+        if (text.contentEquals(originalText)) return
+        // A user deletion needs its own identity, distinct from an external "" reset.
+        val next = if (text.isEmpty()) String() else text.toString()
         pending.removeAll { it.get() == null }
+        if (pending.size == MAX_PENDING_SECURE_EDITS) pending.removeAt(0)
         pending.add(WeakReference(next))
         report(next)
     }
@@ -225,7 +230,7 @@ private class SecureFieldEdits(initialValue: String, private val report: (String
         // The parent passes back the same String. Track identity without keeping
         // password history alive. A fresh value or explicit clear is authoritative.
         val echo = pending.indexOfFirst { it.get() === value }
-        if (echo >= 0 && value.isNotEmpty()) {
+        if (echo >= 0) {
             pending.subList(0, echo + 1).clear()
             return
         }

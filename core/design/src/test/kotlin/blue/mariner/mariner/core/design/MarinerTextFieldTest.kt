@@ -267,6 +267,7 @@ class MarinerTextFieldTest {
         var value by mutableStateOf("")
         val expected = "q7w3e9r2t6y4u"
         var submitted: String? = null
+        var actions = 0
         composeRule.setMarinerContent {
             MarinerTextField(
                 value = value,
@@ -274,7 +275,10 @@ class MarinerTextFieldTest {
                 label = "Password",
                 isPassword = true,
                 imeAction = ImeAction.Done,
-                onImeAction = { submitted = value }
+                onImeAction = {
+                    actions += 1
+                    submitted = value
+                }
             )
         }
 
@@ -289,8 +293,45 @@ class MarinerTextFieldTest {
         }
         composeRule.runOnIdle {
             assertTrue("Order changed after idle", value == expected)
+            assertEquals(1, actions)
             assertTrue("Submit missed or reordered edits", submitted == expected)
         }
+    }
+
+    @Test
+    fun `delayed password clear echo preserves rapid retyping`() {
+        assertClearDuringRetype(echo = true)
+    }
+
+    @Test
+    fun `explicit external clear overrides rapid retyping`() {
+        assertClearDuringRetype(echo = false)
+    }
+
+    private fun assertClearDuringRetype(echo: Boolean) {
+        var external by mutableStateOf("old")
+        var reported = external
+        composeRule.setMarinerContent {
+            MarinerTextField(
+                value = external,
+                onValueChange = { reported = it },
+                label = "Password",
+                isPassword = true
+            )
+        }
+        val field = composeRule.onNode(hasSetTextAction()).performClick()
+        val config = field.fetchSemanticsNode().config
+        val replace = requireNotNull(config[SemanticsActions.SetText].action)
+        val insert = requireNotNull(config[SemanticsActions.InsertTextAtCursor].action)
+        composeRule.runOnIdle {
+            assertTrue(replace(AnnotatedString("")))
+            assertTrue(reported.isEmpty())
+            val delayed = reported
+            assertTrue(insert(AnnotatedString("ab")))
+            external = if (echo) delayed else ""
+        }
+        field.performTextInput("c")
+        composeRule.runOnIdle { assertTrue(reported == if (echo) "abc" else "c") }
     }
 
     @Test

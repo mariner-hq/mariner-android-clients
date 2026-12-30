@@ -194,9 +194,10 @@ discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.
 The shared secure field reports user edits synchronously so a submit in the
 same input turn sees the latest password. Its in-memory editor keeps selection
-and IME composition when the form echoes an edit. Weak references identify
-pending echoes by instance without retaining password history. External
-replacements and clears update the editor. TV checks password presence at
+and IME composition when the form echoes an edit. The field recognizes up to
+64 pending edits by weak reference without retaining password history. A user
+deletion gets a distinct empty string so its delayed echo preserves newer input.
+External replacements and clears update the editor. Mobile and TV check password presence at
 submit time, including edits since the last rendered state.
 
 Login exposes server/username/password fields, remembered address, cleartext

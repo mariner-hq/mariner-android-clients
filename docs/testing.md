@@ -212,7 +212,8 @@ that crosses the cap.
   validation without network calls, localized server-step errors before
   credentials, typed address/connection versus wrong-credential failure
   targets, focused editable server correction, atomic password clearing on
-  normalized server changes, deferred remembered-address edits, stale-step
+  normalized server changes, Done immediately after entering or clearing a
+  password, deferred remembered-address edits, stale-step
   restoration, and system Back from credentials returning to server before
   native Back exits. Measured login geometry tests dispatch status-bar and
   IME insets at 360dp x 640dp and assert safe-bound scroll clipping, collapsed
@@ -1121,8 +1122,9 @@ that crosses the cap.
   read-only states, RTL and large font behavior, the non-sensitive search
   field controlled selection with no password or autofill content type, and
   secure password masking plus autofill structure. Secure editing tests cover
-  same-turn submit, delayed parent echoes, cursor placement, composing text,
-  external replacement and clearing. Rendered primary action tests
+  ordered edits and exactly one same-turn submit, delayed parent echoes,
+  rapid retyping after a clear, cursor placement, composing text, external
+  replacement and clearing. Rendered primary action tests
   measure composited label contrast at 100% and 200% across embedded and
   low-contrast custom dark/light palettes, while unit tests preserve valid
   custom pairs and verify low-contrast pairs fall back through semantic tokens,
