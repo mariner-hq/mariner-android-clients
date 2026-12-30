@@ -1,6 +1,5 @@
 package blue.mariner.mariner.navigation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,8 +31,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -44,7 +41,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupPositionProvider
-import blue.mariner.mariner.core.design.MarinerMotion
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 
@@ -52,8 +48,6 @@ private val BottomBarOuterHorizontalInset: Dp = MarinerSpacing.lg
 private val BottomBarOuterVerticalInset: Dp = MarinerSpacing.sm
 private val BottomBarSurfaceHorizontalPadding: Dp = MarinerSpacing.sm
 private val BottomBarSurfaceVerticalPadding: Dp = MarinerSpacing.sm
-private val BottomBarIconOnlyItemMinHeight: Dp = MarinerSpacing.minTouchTarget
-private val BottomBarFullLabelItemMinHeight: Dp = MarinerSpacing.minTouchTarget + MarinerSpacing.sm
 private val BottomBarIconSize: Dp = MarinerSpacing.xxl
 
 /** Horizontal chrome removed from the row before its five equal tab slots. */
@@ -203,33 +197,11 @@ private fun MarinerBottomBarItem(
     showFullLabel: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = MarinerMotion.LocalReducedMotion.current
-    val animationSpec = remember(reducedMotion) {
-        MarinerNavigationChrome.selectionAnimationSpec(reducedMotion)
-    }
-    val selectedContainer = MarinerNavigationChrome.selectionContainerColor()
-    val selectedTint = MarinerNavigationChrome.selectedContentColor()
-    val unselectedTint = MarinerNavigationChrome.unselectedContentColor()
-    val container by animateColorAsState(
-        targetValue = if (selected) selectedContainer else Color.Transparent,
-        animationSpec = animationSpec,
-        label = "bottom-navigation-selection-container"
-    )
-    val tint by animateColorAsState(
-        targetValue = if (selected) selectedTint else unselectedTint,
-        animationSpec = animationSpec,
-        label = "bottom-navigation-selection-tint"
-    )
-    val minimumHeight = if (showFullLabel) {
-        BottomBarFullLabelItemMinHeight
-    } else {
-        BottomBarIconOnlyItemMinHeight
-    }
+    val (tint, wash) = MarinerNavigationChrome.itemColors(selected)
     Box(
         modifier = modifier
-            .heightIn(min = minimumHeight)
-            .clip(MarinerNavigationChrome.SelectionShape)
-            .background(container)
+            .heightIn(min = MarinerSpacing.minTouchTarget)
+            .navigationSelection(wash)
             .selectable(
                 selected = selected,
                 onClick = onClick,

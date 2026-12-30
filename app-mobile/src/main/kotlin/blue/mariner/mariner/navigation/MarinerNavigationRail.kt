@@ -1,6 +1,5 @@
 package blue.mariner.mariner.navigation
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,19 +27,15 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
-import blue.mariner.mariner.core.design.MarinerMotion
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 
@@ -133,23 +128,7 @@ private fun MarinerRailItem(
     minHeight: Dp,
     modifier: Modifier = Modifier
 ) {
-    val reducedMotion = MarinerMotion.LocalReducedMotion.current
-    val animationSpec = remember(reducedMotion) {
-        MarinerNavigationChrome.selectionAnimationSpec(reducedMotion)
-    }
-    val selectedContainer = MarinerNavigationChrome.selectionContainerColor()
-    val selectedTint = MarinerNavigationChrome.selectedContentColor()
-    val unselectedTint = MarinerNavigationChrome.unselectedContentColor()
-    val container by animateColorAsState(
-        targetValue = if (selected) selectedContainer else Color.Transparent,
-        animationSpec = animationSpec,
-        label = "rail-navigation-selection-container"
-    )
-    val tint by animateColorAsState(
-        targetValue = if (selected) selectedTint else unselectedTint,
-        animationSpec = animationSpec,
-        label = "rail-navigation-selection-tint"
-    )
+    val (tint, wash) = MarinerNavigationChrome.itemColors(selected)
     val icon: @Composable () -> Unit = {
         NavigationGlyph(
             destination = destination,
@@ -171,8 +150,7 @@ private fun MarinerRailItem(
     val itemModifier = modifier
         .fillMaxWidth()
         .heightIn(min = minHeight)
-        .clip(MarinerNavigationChrome.SelectionShape)
-        .background(container)
+        .navigationSelection(wash)
         .selectable(
             selected = selected,
             onClick = onClick,

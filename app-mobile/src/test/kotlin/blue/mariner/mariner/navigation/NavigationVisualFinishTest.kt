@@ -52,7 +52,7 @@ class NavigationVisualFinishTest {
 
     @Test
     @Config(qualifiers = "en-w411dp-h891dp")
-    fun `phone bottom bar is an inset softly rounded capsule with full item selection`() {
+    fun `phone bar floats with a tonal gradient and a soft selection wash`() {
         composeRule.setChrome(initial = PrimaryDestination.Home)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val surface = composeRule.onNodeWithTag("primary-navigation-surface")
@@ -80,7 +80,7 @@ class NavigationVisualFinishTest {
                 MarinerSpacing.minTouchTarget + MarinerSpacing.sm * 2
                 ).value * density - 1f &&
                 surface.height <= (
-                    MarinerSpacing.minTouchTarget + MarinerSpacing.md * 2
+                    MarinerSpacing.minTouchTarget + MarinerSpacing.sm * 2
                     ).value * density + 1f
         )
         assertTrue(
@@ -114,7 +114,7 @@ class NavigationVisualFinishTest {
             useUnmergedTree = true
         ).fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "selected highlight should cover the full icon and label: label=$label item=$selectedItem",
+            "selected target should cover the full icon and label: label=$label item=$selectedItem",
             label.left >= selectedItem.left - 1f &&
                 label.right <= selectedItem.right + 1f &&
                 label.top >= selectedItem.top - 1f &&
@@ -142,15 +142,18 @@ class NavigationVisualFinishTest {
         )
         assertColorClose(
             "capsule edge at mid height uses tonal container",
-            MarinerPalette.SurfaceContainer,
+            navigationTone(0.5f),
             capsuleEdge
         )
         assertColorClose(
-            "capsule body uses tonal container",
-            MarinerPalette.SurfaceContainer,
+            "capsule top catches light",
+            navigationTone(4f * density / surface.height),
             body
         )
-        val selected = dominantColorInTopBand(density, bitmap, root, selectedItem)
+        val base = sampleColor(bitmap, root, surface.center.x, surface.bottom - 4f * density)
+        assertColorClose("capsule base", navigationTone(1f - 4f * density / surface.height), base)
+        assertTrue(maxChannelDelta(body, base) >= MIN_TONAL_CHANNEL_DELTA)
+        val selected = navigationItemBackground(density, bitmap, root, selectedItem)
         val highlightCorner = sampleColor(
             bitmap,
             root,
@@ -159,20 +162,20 @@ class NavigationVisualFinishTest {
         )
         val unselectedItem = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode().boundsInRoot
-        val unselected = dominantColorInTopBand(density, bitmap, root, unselectedItem)
+        val unselected = navigationItemBackground(density, bitmap, root, unselectedItem)
         assertColorClose(
-            "selected tab uses elevated tonal capsule",
-            MarinerPalette.SurfaceContainerHighest,
+            "selected tab uses a Port Light wash",
+            navigationTone(0.5f, selected = true),
             selected
         )
         assertColorClose(
-            "selection capsule corner reveals the bar surface",
-            MarinerPalette.SurfaceContainer,
+            "selection fades into bar surface",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
             highlightCorner
         )
         assertColorClose(
             "unselected tab stays on bar surface",
-            MarinerPalette.SurfaceContainer,
+            navigationTone(0.5f),
             unselected
         )
         assertTrue(
@@ -240,18 +243,18 @@ class NavigationVisualFinishTest {
         val bitmap = composeRule.captureRootBitmap()
         val selectedItem = composeRule.onNodeWithTag("nav-tab-Search")
             .fetchSemanticsNode().boundsInRoot
-        val selected = dominantColorInTopBand(density, bitmap, root, selectedItem)
+        val selected = navigationItemBackground(density, bitmap, root, selectedItem)
         val unselectedItem = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode().boundsInRoot
-        val unselected = dominantColorInTopBand(density, bitmap, root, unselectedItem)
+        val unselected = navigationItemBackground(density, bitmap, root, unselectedItem)
         assertColorClose(
-            "icon-only selected tab uses elevated tonal capsule",
-            MarinerPalette.SurfaceContainerHighest,
+            "icon-only selected tab uses a Port Light wash",
+            navigationTone(0.5f, selected = true),
             selected
         )
         assertColorClose(
             "icon-only unselected tab stays on capsule surface",
-            MarinerPalette.SurfaceContainer,
+            navigationTone(0.5f),
             unselected
         )
         assertTrue(
@@ -262,7 +265,7 @@ class NavigationVisualFinishTest {
 
     @Test
     @Config(qualifiers = "en-w600dp-h960dp")
-    fun `tablet rail is an inset softly rounded surface with full item selection`() {
+    fun `tablet rail is an inset softly rounded surface with a selection wash`() {
         composeRule.setChrome(initial = PrimaryDestination.Search)
         val rail = composeRule.onNodeWithTag("primary-navigation-rail")
             .fetchSemanticsNode().boundsInRoot
@@ -307,7 +310,7 @@ class NavigationVisualFinishTest {
                 useUnmergedTree = true
             ).fetchSemanticsNode().boundsInRoot
             assertTrue(
-                "rail label should stay inside its full highlight for $destination: $label item=$item",
+                "rail label should stay inside its target for $destination: $label item=$item",
                 label.left >= item.left - 1f &&
                     label.right <= item.right + 1f &&
                     label.top >= item.top - 1f &&
@@ -316,15 +319,15 @@ class NavigationVisualFinishTest {
         }
         val bitmap = composeRule.captureRootBitmap()
         val selected =
-            dominantColorInTopBand(
+            navigationItemBackground(
                 density,
                 bitmap,
                 composeRule.onRoot().fetchSemanticsNode().boundsInRoot,
                 selectedItem
             )
         assertColorClose(
-            "rail selected tab uses elevated tonal capsule",
-            MarinerPalette.SurfaceContainerHighest,
+            "rail selected tab uses a Port Light wash",
+            navigationTone((selectedItem.center.y - surface.top) / surface.height, selected = true),
             selected
         )
         val highlightCorner = sampleColor(
@@ -334,8 +337,8 @@ class NavigationVisualFinishTest {
             selectedItem.top + 5f * density
         )
         assertColorClose(
-            "rail selection capsule corner reveals the rail surface",
-            MarinerPalette.SurfaceContainer,
+            "rail selection fades into surface",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
             highlightCorner
         )
     }
