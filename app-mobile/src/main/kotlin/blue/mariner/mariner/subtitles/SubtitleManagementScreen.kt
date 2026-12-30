@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -80,7 +82,8 @@ fun SubtitleManagementScreen(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .safeDrawingPadding()
+            .safeDrawingPadding(),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(
             title = stringResource(R.string.subtitles_title),
@@ -113,6 +116,7 @@ fun SubtitleManagementScreen(
                 onCancelDelete = onCancelDelete,
                 onConfirmDelete = onConfirmDelete,
                 modifier = Modifier
+                    .widthIn(max = MarinerSpacing.maxContentWidth)
                     .fillMaxWidth()
                     .weight(1f)
             )
@@ -124,7 +128,7 @@ fun SubtitleManagementScreen(
 private fun SubtitleLoadingState(modifier: Modifier = Modifier) {
     Column(
         modifier = modifier.padding(MarinerSpacing.lg),
-        horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+        horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         MarinerLoading(
@@ -156,7 +160,15 @@ private fun SubtitleLoadedContent(
         contentPadding = PaddingValues(MarinerSpacing.lg),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)
     ) {
-        item {
+        item(key = "tracks-header") {
+            if (state.title.isNotBlank()) {
+                Text(
+                    text = state.title,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = MarinerPalette.OnSurface,
+                    modifier = Modifier.padding(bottom = MarinerSpacing.lg).semantics { heading() }
+                )
+            }
             MarinerSectionHeader(title = stringResource(R.string.subtitles_serverTracksTitle))
         }
         if (tracks.isEmpty()) {
@@ -168,56 +180,54 @@ private fun SubtitleLoadedContent(
                 )
             }
         } else {
-            items(tracks, key = { it.id }) { track ->
-                ServerTrackCard(track = track, onRequestDelete = onRequestDelete)
-            }
-        }
-        state.pendingDeleteTrack?.let { pending ->
-            item(key = "delete-confirm") {
-                DeleteConfirmationCard(
-                    track = pending,
-                    isDeleting = state.deletingTrackId != null,
-                    error = state.deleteError,
-                    onCancel = onCancelDelete,
-                    onConfirm = onConfirmDelete
+            items(tracks, key = { "track:${it.id}" }) { track ->
+                val pending = state.pendingDeleteTrack?.takeIf { it.id == track.id }
+                ServerTrackRow(
+                    track = track,
+                    onRequestDelete = if (pending == null) onRequestDelete else null
                 )
+                if (pending != null) {
+                    DeleteConfirmationCard(
+                        track = pending,
+                        isDeleting = state.deletingTrackId != null,
+                        error = state.deleteError,
+                        onCancel = onCancelDelete,
+                        onConfirm = onConfirmDelete
+                    )
+                }
             }
-        }
-        item(key = "search-header") {
-            MarinerSectionHeader(title = stringResource(R.string.subtitles_searchTitle))
         }
         item(key = "search-actions") {
+            MarinerSectionHeader(title = stringResource(R.string.subtitles_searchTitle))
             SearchSection(
                 state = state,
                 onSearch = onSearch,
                 onPreview = onPreview,
+                onClosePreview = onClosePreview,
                 onDownload = onDownload
             )
-        }
-        state.preview.let { preview ->
-            if (preview !is SubtitlePreviewState.Closed) {
-                item(key = "preview") {
-                    SubtitlePreviewPanel(state = preview, onClose = onClosePreview)
-                }
-            }
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SearchSection(
     state: SubtitleManagementUiState,
     onSearch: () -> Unit,
     onPreview: (PlaybackSubtitleCandidate) -> Unit,
+    onClosePreview: () -> Unit,
     onDownload: (PlaybackSubtitleCandidate) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+    Column(
+        modifier = Modifier.padding(top = MarinerSpacing.sm),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+    ) {
         when (val search = state.search) {
             SubtitleSearchState.Idle -> {
                 MarinerPrimaryButton(
                     text = stringResource(R.string.subtitles_searchAction),
-                    onClick = onSearch
+                    onClick = onSearch,
+                    modifier = Modifier.fillMaxWidth()
                 )
             }
             SubtitleSearchState.Loading -> {
@@ -238,7 +248,7 @@ private fun SearchSection(
                 )
                 Text(
                     text = stringResource(R.string.subtitles_searchFailed),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.Error
                 )
             }
@@ -258,23 +268,15 @@ private fun SearchSection(
                     text = stringResource(R.string.subtitles_searchAgain),
                     onClick = onSearch
                 )
-                SearchResultsList(
-                    state = state,
-                    candidates = search.candidates,
-                    onPreview = onPreview,
-                    onDownload = onDownload
-                )
             }
         }
-        state.downloadSucceeded.let { succeeded ->
-            if (succeeded) {
-                Text(
-                    text = stringResource(R.string.subtitles_downloadSuccess),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.PortLight,
-                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-                )
-            }
+        if (state.downloadSucceeded) {
+            Text(
+                text = stringResource(R.string.subtitles_downloadSuccess),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.PortLightForeground,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         }
         state.downloadError?.let { error ->
             Column(
@@ -288,34 +290,46 @@ private fun SearchSection(
                 )
                 Text(
                     text = error,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
         }
+        SearchResultsList(state, onPreview, onClosePreview, onDownload)
     }
 }
 
 @Composable
 private fun SearchResultsList(
     state: SubtitleManagementUiState,
-    candidates: List<PlaybackSubtitleCandidate>,
     onPreview: (PlaybackSubtitleCandidate) -> Unit,
+    onClosePreview: () -> Unit,
     onDownload: (PlaybackSubtitleCandidate) -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
-        candidates.forEach { candidate ->
-            val isDownloading = state.downloadingCandidateKey == candidate.key
-            CandidateCard(
-                candidate = candidate,
-                isDownloading = isDownloading,
-                actionsEnabled = state.downloadingCandidateKey == null &&
-                    state.deletingTrackId == null,
-                onPreview = onPreview,
-                onDownload = onDownload,
-                modifier = Modifier.semantics(mergeDescendants = false) {}
-            )
+    val candidates = (state.search as? SubtitleSearchState.Loaded)?.candidates.orEmpty()
+    val previewKey = when (val preview = state.preview) {
+        SubtitlePreviewState.Closed -> null
+        is SubtitlePreviewState.Loading -> preview.candidateKey
+        is SubtitlePreviewState.Loaded -> preview.candidateKey
+        is SubtitlePreviewState.Error -> preview.candidateKey
+    }
+    val previewIndex = candidates.indexOfFirst { it.key == previewKey }
+    candidates.forEachIndexed { index, candidate ->
+        val isDownloading = state.downloadingCandidateKey == candidate.key
+        CandidateCard(
+            candidate = candidate,
+            isDownloading = isDownloading,
+            actionsEnabled = state.downloadingCandidateKey == null &&
+                state.deletingTrackId == null,
+            onPreview = onPreview,
+            onDownload = onDownload
+        )
+        if (index == previewIndex) {
+            SubtitlePreviewPanel(state = state.preview, onClose = onClosePreview)
         }
+    }
+    if (previewIndex == -1 && previewKey != null) {
+        SubtitlePreviewPanel(state = state.preview, onClose = onClosePreview)
     }
 }
 
@@ -329,7 +343,7 @@ private fun DeleteConfirmationCard(
     onConfirm: () -> Unit
 ) {
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().padding(top = MarinerSpacing.sm),
         shape = RoundedCornerShape(MarinerRadius.medium),
         color = MarinerPalette.SurfaceContainer
     ) {
@@ -345,7 +359,7 @@ private fun DeleteConfirmationCard(
             )
             Text(
                 text = stringResource(R.string.subtitles_deleteConfirmMessage, track.label),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MarinerPalette.OnSurfaceVariant
             )
             if (error != null) {
@@ -357,14 +371,14 @@ private fun DeleteConfirmationCard(
                 )
                 Text(
                     text = error,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
             if (isDeleting) {
                 Text(
                     text = stringResource(R.string.subtitles_deleteBusy),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
@@ -374,7 +388,12 @@ private fun DeleteConfirmationCard(
                 horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
                 verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
             ) {
-                MarinerPrimaryButton(
+                MarinerSecondaryButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = onCancel,
+                    enabled = !isDeleting
+                )
+                MarinerSecondaryButton(
                     text = if (isDeleting) {
                         stringResource(R.string.subtitles_deleteBusy)
                     } else {
@@ -382,13 +401,8 @@ private fun DeleteConfirmationCard(
                     },
                     onClick = onConfirm,
                     enabled = !isDeleting,
-                    loading = isDeleting,
+                    destructive = true,
                     modifier = Modifier.semantics { contentDescription = confirmDescription }
-                )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.common_cancel),
-                    onClick = onCancel,
-                    enabled = !isDeleting
                 )
             }
         }

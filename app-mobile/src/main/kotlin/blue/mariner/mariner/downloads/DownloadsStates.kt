@@ -235,17 +235,19 @@ internal fun DownloadsDeleteDialog(
             )
         },
         text = {
-            Text(
-                text = stringResource(
-                    if (pending.isOriginal) {
-                        R.string.downloads_deleteOriginalMessage
-                    } else {
-                        R.string.downloads_deleteMessage
-                    },
-                    pending.title
-                ),
-                style = MaterialTheme.typography.bodyMedium
-            )
+            Box(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    text = stringResource(
+                        if (pending.isOriginal) {
+                            R.string.downloads_deleteOriginalMessage
+                        } else {
+                            R.string.downloads_deleteMessage
+                        },
+                        pending.title
+                    ),
+                    style = MaterialTheme.typography.bodyLarge
+                )
+            }
         },
         confirmButton = {
             TextButton(

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -43,23 +44,31 @@ internal fun joinLocalizedMetadata(parts: List<String>): String {
 internal fun TrackMetadataLine(track: SubtitleTrackUi, modifier: Modifier = Modifier) {
     val language = track.language?.trim()?.takeIf { it.isNotEmpty() }
         ?: stringResource(R.string.subtitles_languageUnknown)
-    val parts = buildList {
+    val format = buildList {
         add(stringResource(R.string.subtitles_languageValue, language))
         if (track.format.isNotBlank()) {
             add(stringResource(R.string.subtitles_formatValue, track.format))
         }
+    }
+    val availability = buildList {
         add(sourceLabel(track.source))
         add(availabilityLabel(track.availability))
         if (track.forced) add(stringResource(R.string.subtitles_flagForced))
         if (track.hearingImpaired) add(stringResource(R.string.subtitles_flagHearingImpaired))
         if (track.isDefault) add(stringResource(R.string.subtitles_flagDefault))
     }
-    Text(
-        text = joinLocalizedMetadata(parts),
-        style = MaterialTheme.typography.bodySmall,
-        color = MarinerPalette.OnSurfaceVariant,
-        modifier = modifier
-    )
+    Column(modifier = modifier) {
+        Text(
+            text = joinLocalizedMetadata(availability),
+            style = MaterialTheme.typography.bodyLarge,
+            color = MarinerPalette.OnSurface
+        )
+        Text(
+            text = joinLocalizedMetadata(format),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MarinerPalette.OnSurfaceVariant
+        )
+    }
 }
 
 @Composable
@@ -78,38 +87,39 @@ internal fun availabilityLabel(availability: SubtitleAvailabilityUi): String = w
 }
 
 @Composable
-internal fun ServerTrackCard(
+internal fun ServerTrackRow(
     track: SubtitleTrackUi,
-    onRequestDelete: (SubtitleTrackUi) -> Unit,
+    onRequestDelete: ((SubtitleTrackUi) -> Unit)?,
     modifier: Modifier = Modifier
 ) {
-    Surface(
+    Column(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
     ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-        ) {
-            Text(
-                text = track.label,
-                style = MaterialTheme.typography.titleMedium,
-                color = MarinerPalette.OnSurface
+        Text(
+            text = track.label,
+            style = MaterialTheme.typography.titleMedium,
+            color = MarinerPalette.OnSurface,
+            modifier = Modifier.semantics { heading() }
+        )
+        TrackMetadataLine(track)
+        if (track.downloaded && onRequestDelete != null) {
+            val deleteDescription = stringResource(
+                R.string.subtitles_deleteDescription,
+                track.label
             )
-            TrackMetadataLine(track)
-            if (track.downloaded) {
-                val deleteDescription = stringResource(
-                    R.string.subtitles_deleteDescription,
-                    track.label
-                )
-                MarinerSecondaryButton(
-                    text = stringResource(R.string.subtitles_delete),
-                    onClick = { onRequestDelete(track) },
-                    destructive = true,
-                    modifier = Modifier.semantics { contentDescription = deleteDescription }
-                )
-            }
+            MarinerSecondaryButton(
+                text = stringResource(R.string.subtitles_delete),
+                onClick = { onRequestDelete(track) },
+                destructive = true,
+                modifier = Modifier.semantics { contentDescription = deleteDescription }
+            )
+        }
+        if (onRequestDelete != null) {
+            HorizontalDivider(
+                modifier = Modifier.padding(top = MarinerSpacing.md),
+                color = MarinerPalette.SurfaceContainerHigh
+            )
         }
     }
 }
@@ -157,40 +167,44 @@ internal fun CandidateCard(
             }
             Text(
                 text = joinLocalizedMetadata(details),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyLarge,
                 color = MarinerPalette.OnSurfaceVariant
             )
             Text(
                 text = stringResource(R.string.subtitles_searchProvider, candidate.provider),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MarinerPalette.OnSurfaceVariant
             )
             candidate.releaseName?.trim()?.takeIf { it.isNotEmpty() }?.let { release ->
                 Text(
                     text = stringResource(R.string.subtitles_searchRelease, release),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
-            candidate.downloads?.let { downloads ->
-                Text(
-                    text = stringResource(
-                        R.string.subtitles_searchDownloads,
-                        downloads.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
-            candidate.year?.let { year ->
-                Text(
-                    text = stringResource(
-                        R.string.subtitles_searchYear,
-                        year.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
+            if (candidate.downloads != null || candidate.year != null) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.lg)) {
+                    candidate.downloads?.let { downloads ->
+                        Text(
+                            text = stringResource(
+                                R.string.subtitles_searchDownloads,
+                                downloads.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.OnSurfaceVariant
+                        )
+                    }
+                    candidate.year?.let { year ->
+                        Text(
+                            text = stringResource(
+                                R.string.subtitles_searchYear,
+                                year.coerceIn(0L, Int.MAX_VALUE.toLong()).toInt()
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MarinerPalette.OnSurfaceVariant
+                        )
+                    }
+                }
             }
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
@@ -274,7 +288,7 @@ internal fun SubtitlePreviewPanel(
                     )
                     Text(
                         text = state.message,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -295,7 +309,7 @@ internal fun SubtitlePreviewPanel(
                     if (state.truncated) {
                         Text(
                             text = stringResource(R.string.subtitles_previewTruncated),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.Warning
                         )
                     }

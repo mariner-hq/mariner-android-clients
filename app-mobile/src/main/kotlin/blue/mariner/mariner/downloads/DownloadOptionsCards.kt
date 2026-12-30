@@ -1,6 +1,6 @@
 package blue.mariner.mariner.downloads
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -18,13 +19,17 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
@@ -61,8 +66,7 @@ internal fun QueuedDownloadCard(item: DownloadItemUi, title: String, onOpenDownl
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.PortLightForeground)
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -97,8 +101,7 @@ internal fun ExistingDownloadCard(item: DownloadItemUi, onOpenDownloads: () -> U
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.OutlineVariant)
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -135,7 +138,7 @@ internal fun ExistingDownloadCard(item: DownloadItemUi, onOpenDownloads: () -> U
             item.metadata.forEach { line ->
                 Text(
                     text = line,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.OnSurfaceVariant
                 )
             }
@@ -149,8 +152,7 @@ internal fun ExistingInactiveCard(item: DownloadItemUi) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(MarinerSpacing.xs / 2, MarinerPalette.OutlineVariant)
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -164,7 +166,7 @@ internal fun ExistingInactiveCard(item: DownloadItemUi) {
             item.errorLabel?.let { message ->
                 Text(
                     text = message,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MarinerPalette.Error
                 )
             }
@@ -185,74 +187,79 @@ internal fun OpenDownloadsButton(onOpenDownloads: () -> Unit) {
 }
 
 @Composable
+internal fun DownloadChoiceGroup(content: @Composable () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(MarinerRadius.medium))
+            .background(MarinerPalette.SurfaceContainerLow)
+            .selectableGroup()
+    ) {
+        content()
+    }
+}
+
+@Composable
 internal fun DownloadOptionRow(
     label: String,
     details: String,
     selected: Boolean,
     enabled: Boolean,
-    selectDescription: String,
+    selectDescription: String? = null,
     onClick: () -> Unit
 ) {
-    val shape = RoundedCornerShape(MarinerRadius.medium)
-    val description = selectDescription
-    Surface(
+    // Keep both the visible mode label and checked state on the same Android
+    // radio node. Quality and format have their own localized action labels.
+    val accessibility = if (selectDescription == null) {
+        Modifier.clearAndSetSemantics {
+            contentDescription = "$label. $details"
+            this[SemanticsProperties.Text] =
+                listOf(AnnotatedString(label), AnnotatedString(details))
+        }
+    } else {
+        Modifier.semantics { contentDescription = selectDescription }
+    }
+    Row(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(min = MarinerSpacing.minTouchTarget)
-            .clip(shape)
+            .background(if (selected) MarinerPalette.SurfaceContainerHigh else Color.Transparent)
             .selectable(
                 selected = selected,
                 enabled = enabled,
                 role = Role.RadioButton,
                 onClick = onClick
             )
-            .semantics { contentDescription = description },
-        shape = shape,
-        color = if (selected) {
-            MarinerPalette.SurfaceContainerHigh
-        } else {
-            MarinerPalette.SurfaceContainerLow
-        },
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = if (selected) {
-                MarinerPalette.PortLightForeground
-            } else {
-                MarinerPalette.OutlineVariant
-            }
-        )
+            .then(accessibility)
+            .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        Row(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
-            RadioButton(
-                selected = selected,
-                onClick = null,
-                enabled = enabled,
-                colors = RadioButtonDefaults.colors(
-                    selectedColor = MarinerPalette.PortLightForeground,
-                    unselectedColor = MarinerPalette.Outline,
-                    disabledSelectedColor = MarinerPalette.TextMuted,
-                    disabledUnselectedColor = MarinerPalette.OutlineVariant
-                )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.titleMedium,
+                color = if (enabled) MarinerPalette.OnSurface else MarinerPalette.TextMuted
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MarinerPalette.OnSurface
-                )
-                Text(
-                    text = details,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
+            Text(
+                text = details,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         }
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            enabled = enabled,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = MarinerPalette.PortLightForeground,
+                unselectedColor = MarinerPalette.OnSurfaceVariant,
+                disabledSelectedColor = MarinerPalette.TextMuted,
+                disabledUnselectedColor = MarinerPalette.OutlineVariant
+            )
+        )
     }
 }

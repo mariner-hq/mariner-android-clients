@@ -1,8 +1,9 @@
 package blue.mariner.mariner.downloads
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,6 +12,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -41,11 +43,7 @@ internal fun DownloadDetailsPanel(
             .fillMaxWidth()
             .testTag("download-details-panel"),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2f,
-            color = MarinerPalette.OutlineVariant.copy(alpha = 0.32f)
-        )
+        color = MarinerPalette.SurfaceContainerLow
     ) {
         Column(
             modifier = Modifier.padding(MarinerSpacing.md),
@@ -57,38 +55,35 @@ internal fun DownloadDetailsPanel(
                 color = MarinerPalette.TextFoam,
                 modifier = Modifier.semantics { heading() }
             )
-            item.waitingLabel?.takeIf { it.isNotBlank() }?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.Warning
-                )
-            }
-            item.errorLabel?.takeIf { it.isNotBlank() }?.let { message ->
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.Error
-                )
-            }
-            Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)) {
-                details.forEach { line ->
-                    Text(
-                        text = line,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                val minimum = MarinerSpacing.minTouchTarget * 7 * LocalDensity.current.fontScale
+                val columns = if (maxWidth >= minimum) 2 else 1
+                Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+                    details.chunked(columns).forEach { facts ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                            facts.forEach { line ->
+                                Text(
+                                    text = line,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MarinerPalette.OnSurfaceVariant,
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
                 }
             }
             if (item.canDelete) {
+                val deleteLabel = if (item.title.isBlank()) {
+                    stringResource(R.string.downloads_actionDelete)
+                } else {
+                    stringResource(R.string.downloads_actionDeleteDescription, item.title)
+                }
                 DownloadActionButton(
-                    text = stringResource(R.string.downloads_actionDelete),
+                    text = deleteLabel,
                     icon = MarinerIcon.Delete,
                     onClick = onDelete,
-                    description = stringResource(
-                        R.string.downloads_actionDeleteDescription,
-                        item.title
-                    ),
+                    description = deleteLabel,
                     tone = DownloadActionTone.Destructive,
                     enabled = !busy,
                     modifier = Modifier.padding(top = MarinerSpacing.xs)

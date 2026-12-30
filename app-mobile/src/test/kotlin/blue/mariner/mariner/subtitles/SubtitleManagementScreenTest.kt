@@ -1,21 +1,29 @@
 package blue.mariner.mariner.subtitles
 
 import android.content.Context
+import androidx.compose.material3.Surface
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.playback.PlaybackSubtitleCandidate
 import blue.mariner.mariner.playback.sampleCandidate
+import blue.mariner.mariner.visual.captureContent
+import blue.mariner.mariner.visual.distinctColors
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,6 +40,75 @@ class SubtitleManagementScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w390dp-h844dp")
+    fun `subtitle results identify the media and keep preview and download visible`() {
+        setScreen(loadedState(search = SubtitleSearchState.Loaded(listOf(sampleCandidate()))))
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.subtitles_preview)
+        ).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.subtitles_download)
+        ).assertIsDisplayed()
+        composeRule.captureContent(File("build/outputs/downloads-previews/subtitles.png"), 10)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `double size Arabic tracks keep server delete action reachable`() {
+        setScreen(loadedState())
+        composeRule.onNodeWithText("Arrival").assertIsDisplayed()
+        // The native renderer can publish a blank first frame after a locale change.
+        composeRule.waitUntil(5_000) {
+            distinctColors(composeRule.onRoot().captureToImage().asAndroidBitmap()) > 1
+        }
+        composeRule.captureContent(File("build/outputs/downloads-previews/subtitlesRTL.png"), 10)
+        composeRule.onNodeWithText("French").performScrollTo()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.subtitles_deleteDescription, downloadedTrack.label)
+        ).performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h640dp", fontScale = 2f)
+    fun `double size server delete warning precedes cancel and confirm`() {
+        var cancels = 0
+        setScreen(
+            loadedState(tracks = listOf(downloadedTrack), pendingDelete = downloadedTrack),
+            onCancelDelete = { cancels++ }
+        )
+        val message = composeRule.onNodeWithText(
+            context.getString(R.string.subtitles_deleteConfirmMessage, downloadedTrack.label)
+        )
+        message.performScrollTo().assertIsDisplayed()
+        val cancel = composeRule.onNodeWithText(context.getString(R.string.common_cancel))
+        cancel.performScrollTo().assertIsDisplayed()
+        message.assertIsDisplayed()
+        composeRule.captureContent(
+            File("build/outputs/downloads-previews/deleteSubtitleRTL.png"),
+            10
+        )
+        cancel.performClick()
+        assertEquals(1, cancels)
+    }
+
+    @Test
+    fun `preview follows its candidate before the next result`() {
+        val first = sampleCandidate()
+        val second = sampleCandidate(providerFileId = "file-2", title = "Spanish")
+        setScreen(
+            loadedState(
+                tracks = emptyList(),
+                search = SubtitleSearchState.Loaded(listOf(first, second)),
+                preview = SubtitlePreviewState.Loaded(first.key, "Hello", false)
+            )
+        )
+        val preview = composeRule.onNodeWithText("Hello").fetchSemanticsNode().boundsInRoot
+        val next = composeRule.onNodeWithText("Spanish").fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(preview.bottom <= next.top)
+    }
 
     private val embeddedTrack = SubtitleTrackUi(
         id = "en",
@@ -104,18 +181,20 @@ class SubtitleManagementScreenTest {
     ) {
         composeRule.setContent {
             MarinerTheme {
-                SubtitleManagementScreen(
-                    state = state,
-                    onBack = onBack,
-                    onRetryTracks = onRetryTracks,
-                    onSearch = onSearch,
-                    onPreview = onPreview,
-                    onClosePreview = onClosePreview,
-                    onDownload = onDownload,
-                    onRequestDelete = onRequestDelete,
-                    onCancelDelete = onCancelDelete,
-                    onConfirmDelete = onConfirmDelete
-                )
+                Surface(color = MarinerPalette.Background) {
+                    SubtitleManagementScreen(
+                        state = state,
+                        onBack = onBack,
+                        onRetryTracks = onRetryTracks,
+                        onSearch = onSearch,
+                        onPreview = onPreview,
+                        onClosePreview = onClosePreview,
+                        onDownload = onDownload,
+                        onRequestDelete = onRequestDelete,
+                        onCancelDelete = onCancelDelete,
+                        onConfirmDelete = onConfirmDelete
+                    )
+                }
             }
         }
     }
