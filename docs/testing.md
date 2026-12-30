@@ -1147,6 +1147,14 @@ and pinned catalog, verification wiring, documentation/ADR hygiene,
 server/account-scoped offline isolation, accessible typography/touch tokens,
 release privacy and pinned CI, and the OpenAPI contract manifest.
 
+ADR-001 follows literal `project` calls through module build scripts, including
+named `path` arguments, quoted configurations and `add`. Core cannot reach an
+app shell. TV cannot reach `:core:offline` through packaging dependencies;
+test and compile-only edges do not package it. Run `bash scripts/adr/adr-001-test.sh`
+for the guards gate's isolated mutations. This static check combines variants
+and cannot resolve computed paths, plugin-added dependencies or Gradle
+exclusions. The release gate checks both merged TV manifests separately.
+
 ## Verification gates
 
 `bash scripts/verify.sh` runs applicable gates based on changed paths against
