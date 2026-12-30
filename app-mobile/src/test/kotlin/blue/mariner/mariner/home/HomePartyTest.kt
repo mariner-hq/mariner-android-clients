@@ -169,6 +169,12 @@ class HomePartyTest {
         composeRule.onNodeWithText(context.getString(R.string.party_activeRoom)).assertIsDisplayed()
         composeRule.onNodeWithText("Arrival").performClick()
         assertEquals("party-1", openedParty)
+        openedParty = null
+        composeRule.onNodeWithText(context.getString(R.string.detail_open))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals("party-1", openedParty)
         composeRule.onNodeWithText(context.getString(R.string.party_live)).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.party_watchingFormat, 3))
             .assertIsDisplayed()

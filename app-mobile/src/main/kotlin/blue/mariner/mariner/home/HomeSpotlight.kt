@@ -112,7 +112,7 @@ internal object HomeLayoutMetrics {
     private val portraitHeroSafetyMargin = MarinerSpacing.xs
     private const val PORTRAIT_VIEWPORT_FRACTION = 0.60f
     private const val HERO_OVERLAP_FRACTION = 0.44f
-    private const val SHORT_PHONE_OVERLAP_FRACTION = 0.53f
+    private const val SHORT_PHONE_OVERLAP_FRACTION = 0.48f
     private const val COMPACT_HERO_OVERLAP_FRACTION = 0.35f
     private val compactHeroTopPadding = MarinerSpacing.xs
     private val compactHeroSafetyMargin = MarinerSpacing.xs
@@ -174,7 +174,11 @@ internal object HomeLayoutMetrics {
         if (isCompactHeight(viewportHeight)) MarinerSpacing.xs else MarinerSpacing.sm
 
     fun heroBottomPadding(viewportHeight: Dp): Dp =
-        if (isCompactHeight(viewportHeight)) MarinerSpacing.sm else MarinerSpacing.lg
+        if (viewportHeight < compactHeightThreshold + MarinerSpacing.minTouchTarget * 2) {
+            MarinerSpacing.sm
+        } else {
+            MarinerSpacing.lg
+        }
 
     private fun heroOverlapFraction(viewportHeight: Dp): Float {
         if (isCompactHeight(viewportHeight)) return COMPACT_HERO_OVERLAP_FRACTION

@@ -52,6 +52,12 @@ class HomeSparseFeedTest {
 
         assertTrue(content.isEmpty)
         assertTrue(content.hasLibraries)
+        // A library named after its type gets one visible name; other types stay visible.
+        composeRule.onNodeWithText("Movies", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText(
+            context.getString(R.string.home_libraryTypeTv),
+            useUnmergedTree = true
+        ).assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsTitle))
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.home_noHighlightsMessage))

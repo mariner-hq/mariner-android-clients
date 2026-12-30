@@ -1,16 +1,14 @@
 package blue.mariner.mariner.home
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -27,20 +25,13 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.em
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.playback.party.PartySummary
-import blue.mariner.mariner.party.PartyArtworkPlaceholder
 import blue.mariner.mariner.party.PartyAvatar
 import blue.mariner.mariner.party.PartyBadge
-
-private const val PARTY_EYEBROW_TRACKING_EM = 0.12f
-private const val PARTY_CARD_BORDER_ALPHA = 0.3f
-private val PartyPosterWidth = MarinerSpacing.minTouchTarget * 1.25f
-private val PartyPosterHeight = MarinerSpacing.minTouchTarget * 1.875f
 
 internal data class HomeMediaRail(
     val key: String,
@@ -57,90 +48,45 @@ internal fun PartySpotlightCard(room: PartySummary, onOpen: () -> Unit) {
     }
     val watching = stringResource(R.string.party_watchingFormat, room.seatCount)
     val startedBy = stringResource(R.string.party_startedByFormat, creator)
-    val shape = RoundedCornerShape(MarinerRadius.large)
-    Column(
+    HomeTogetherFeature(
+        heading = stringResource(R.string.party_activeRoom),
+        title = room.itemTitle.trim().ifEmpty { stringResource(R.string.detail_untitled) },
+        posterPath = room.posterUrl,
+        actionLabel = stringResource(R.string.detail_open),
         modifier = Modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(MarinerPalette.SurfaceContainer)
-            .border(
-                width = MarinerSpacing.xs / 4,
-                color = MarinerPalette.OutlineVariant.copy(alpha = PARTY_CARD_BORDER_ALPHA),
-                shape = shape
-            )
+            .clip(RoundedCornerShape(MarinerRadius.medium))
             .clickable(role = Role.Button, onClick = onOpen)
             .semantics(mergeDescendants = true) {}
-            .padding(MarinerSpacing.lg),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
-        Text(
-            text = stringResource(R.string.party_activeRoom),
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = PARTY_EYEBROW_TRACKING_EM.em
-            ),
-            color = MarinerPalette.PortLight,
-            modifier = Modifier.semantics { heading() }
-        )
         Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            PartyArtworkPlaceholder(
-                modifier = Modifier.size(
-                    width = PartyPosterWidth,
-                    height = PartyPosterHeight
-                ),
-                posterUrl = room.posterUrl
+            PartyAvatar(name = creator, avatarKey = room.createdByAvatarKey)
+            Text(
+                text = startedBy,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
             )
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = room.itemTitle.trim().ifEmpty {
-                        stringResource(R.string.detail_untitled)
-                    },
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.SemiBold
-                    ),
-                    color = MarinerPalette.TextFoam
-                )
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PartyAvatar(name = creator, avatarKey = room.createdByAvatarKey)
-                    Text(
-                        text = startedBy,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PartyBadge(live = room.isLive)
-                    Text(
-                        text = watching,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.TextMuted
-                    )
-                }
-            }
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)) {
+            PartyBadge(live = room.isLive)
+            Text(
+                text = watching,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant
+            )
         }
     }
 }
 
 @Composable
-internal fun SectionTitle(text: String) {
+internal fun SectionTitle(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
         color = MarinerPalette.TextFoam,
-        modifier = Modifier.semantics { heading() }
+        modifier = modifier.semantics { heading() }
     )
 }
 

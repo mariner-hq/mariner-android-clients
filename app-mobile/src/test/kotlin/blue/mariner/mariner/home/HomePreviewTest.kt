@@ -11,7 +11,10 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
@@ -116,7 +120,8 @@ class HomePreviewTest {
     fun `renders Arabic RTL full shell home preview at 200 percent text`() {
         val state = previewState(arabic = true)
         renderHome(state, fontScale = 2f, rtl = true)
-        composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav-tab-Home").assertIsDisplayed().assertIsSelected()
+            .assertTextEquals(context.getString(R.string.home_title))
         composeRule.capturePreview("home_phone_rtl_text_200.png")
     }
 
@@ -169,7 +174,8 @@ class HomePreviewTest {
                 onBack = null
             )
         }
-        composeRule.onNodeWithTag("primary-navigation-selected-title").assertIsDisplayed()
+        composeRule.onNodeWithTag("nav-tab-Account").assertIsDisplayed().assertIsSelected()
+            .assertTextEquals(context.getString(R.string.account_title))
         composeRule.onNodeWithText("https://media.example.com").assertIsDisplayed()
         composeRule.runOnUiThread { composeRule.activity.window.decorView.requestApplyInsets() }
         composeRule.waitForIdle()
@@ -313,6 +319,30 @@ class HomePreviewTest {
         composeRule.onNodeWithText(context.getString(R.string.home_emptyTitle))
             .assertDoesNotExist()
         composeRule.capturePreview("home_phone_party_empty_normal.png", minDistinctColors = 8)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-320dpi", fontScale = 2f)
+    fun `enlarged invitation keeps the entire action above the bottom bar after scrolling`() {
+        val invite = HomeTogetherInvite(
+            itemId = "harbor",
+            title = "The Harbor Chronicles",
+            source = HomeTogetherSource.Featured,
+            posterPath = "/preview/poster-harbor.png"
+        )
+        val state = previewState().copy(partyInvite = invite)
+        val artwork = renderHome(state, fontScale = 2f)
+        composeRule.onNodeWithTag("home-feed")
+            .performScrollToNode(hasTestTag("home-party-invite-action"))
+        val button = composeRule.onNodeWithTag("home-party-invite-action")
+        button.performScrollTo()
+        artwork.awaitVisibleHomeArtwork(composeRule, state)
+        val bounds = button.assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val bar = composeRule.onNodeWithTag("primary-navigation-bottom")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(bounds.height >= MarinerSpacing.minTouchTarget.value * density - 1f)
+        assertTrue(bounds.bottom <= bar.top + 1f)
+        composeRule.capturePreview("home_phone_party_invite_200.png")
     }
 
     @Test

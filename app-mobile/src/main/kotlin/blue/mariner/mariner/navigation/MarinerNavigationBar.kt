@@ -3,6 +3,7 @@ package blue.mariner.mariner.navigation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PlainTooltip
@@ -25,14 +27,9 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -50,95 +47,94 @@ private val BottomBarSurfaceHorizontalPadding: Dp = MarinerSpacing.sm
 private val BottomBarSurfaceVerticalPadding: Dp = MarinerSpacing.sm
 private val BottomBarIconSize: Dp = MarinerSpacing.xxl
 
-/** Horizontal chrome removed from the row before its five equal tab slots. */
-internal val BottomBarHorizontalChromeTotal: Dp =
-    (BottomBarOuterHorizontalInset + BottomBarSurfaceHorizontalPadding) * 2
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun MarinerNavigationBar(
     selected: PrimaryDestination,
     onSelectTab: (PrimaryDestination) -> Unit,
-    showFullLabels: Boolean
+    labelWidths: List<Dp>
 ) {
-    val density = LocalDensity.current
-    var selectedTitleHeight by remember { mutableStateOf(0.dp) }
     val tooltipPositionProvider = TooltipDefaults.rememberTooltipPositionProvider(
         TooltipAnchorPosition.Above,
-        spacingBetweenTooltipAndAnchor = selectedTitleHeight + MarinerSpacing.sm
+        spacingBetweenTooltipAndAnchor = MarinerSpacing.sm
     )
-    val background = MarinerPalette.Background
-    val selectedTitleColor = MarinerPalette.accessibleContentFor(
-        container = background,
-        preferred = MarinerPalette.PortLight,
-        backdrops = listOf(background)
-    )
-    Box(
+    BoxWithConstraints(
         modifier = Modifier
             .fillMaxWidth()
-            .background(background)
+            .background(MarinerPalette.Background)
             .testTag("primary-navigation-bottom")
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(
                     WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
                 )
             )
+            .padding(vertical = BottomBarOuterVerticalInset)
     ) {
+        // Reserve the translated width per tab before sharing surplus space. A single
+        // long word (Downloads) should not cost the other four tabs their labels.
+        val minimums = labelWidths.map {
+            maxOf(MarinerSpacing.minTouchTarget, it + MarinerSpacing.sm)
+        }
+        val count = minimums.size
+        val margin = ((maxWidth - MarinerSpacing.minTouchTarget * count) / 2).coerceAtLeast(0.dp)
+        val padding = minOf(margin, BottomBarSurfaceHorizontalPadding)
+        val inset = minOf(BottomBarOuterHorizontalInset, margin - padding)
+        val available = maxWidth - (inset + padding) * 2
+        val surplus = available - minimums.reduce { total, width -> total + width }
+        val fullLabels = surplus >= 0.dp
+        val equalSlots = !fullLabels || minimums.max() <= available / count
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = inset)
+                .navigationChromeSurface(
+                    if (fullLabels) {
+                        MarinerNavigationChrome.BarSurfaceShape
+                    } else {
+                        MarinerNavigationChrome.RailSurfaceShape
+                    }
+                )
+                .testTag("primary-navigation-surface")
                 .padding(
-                    start = BottomBarOuterHorizontalInset,
-                    end = BottomBarOuterHorizontalInset,
-                    top = BottomBarOuterVerticalInset,
-                    bottom = BottomBarOuterVerticalInset
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally
+                    horizontal = padding,
+                    vertical = BottomBarSurfaceVerticalPadding
+                )
         ) {
-            if (!showFullLabels) {
+            Row(
+                modifier = Modifier.fillMaxWidth().selectableGroup(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PrimaryDestination.entries.forEachIndexed { index, destination ->
+                    MarinerBottomBarSlot(
+                        destination = destination,
+                        selected = destination == selected,
+                        onClick = { onSelectTab(destination) },
+                        showFullLabel = fullLabels,
+                        weight = if (equalSlots) 1f else (minimums[index] + surplus / count).value,
+                        tooltipPositionProvider = tooltipPositionProvider
+                    )
+                }
+            }
+            if (!fullLabels) {
+                // Keep touch positions fixed. Center the caption under its glyph,
+                // sliding inward at the edges so even long translations can wrap.
+                val center = (selected.ordinal + 0.5f) / count
                 Text(
                     text = selected.label(),
                     style = MaterialTheme.typography.labelMedium,
-                    color = selectedTitleColor,
+                    color = MarinerNavigationChrome.itemColors(selected = true).tint,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .onSizeChanged { size ->
-                            selectedTitleHeight = with(density) { size.height.toDp() }
+                        .layout { measurable, constraints ->
+                            val label = measurable.measure(constraints)
+                            val width = constraints.maxWidth
+                            val x = (width * center).toInt() - label.width / 2
+                            layout(width, label.height) {
+                                label.placeRelative(x.coerceIn(0, width - label.width), 0)
+                            }
                         }
-                        .padding(
-                            start = MarinerSpacing.lg,
-                            end = MarinerSpacing.lg,
-                            top = MarinerSpacing.xs / 2,
-                            bottom = MarinerSpacing.xs / 2
-                        )
                         .testTag("primary-navigation-selected-title")
                 )
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .navigationChromeSurface()
-                    .testTag("primary-navigation-surface")
-                    .padding(
-                        horizontal = BottomBarSurfaceHorizontalPadding,
-                        vertical = BottomBarSurfaceVerticalPadding
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    PrimaryDestination.entries.forEach { destination ->
-                        MarinerBottomBarSlot(
-                            destination = destination,
-                            selected = destination == selected,
-                            onClick = { onSelectTab(destination) },
-                            showFullLabel = showFullLabels,
-                            tooltipPositionProvider = tooltipPositionProvider
-                        )
-                    }
-                }
             }
         }
     }
@@ -151,10 +147,11 @@ private fun RowScope.MarinerBottomBarSlot(
     selected: Boolean,
     onClick: () -> Unit,
     showFullLabel: Boolean,
+    weight: Float,
     tooltipPositionProvider: PopupPositionProvider
 ) {
     val label = destination.label()
-    Box(modifier = Modifier.weight(1f)) {
+    Box(modifier = Modifier.weight(weight)) {
         if (showFullLabel) {
             MarinerBottomBarItem(
                 destination = destination,

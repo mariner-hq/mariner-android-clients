@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,7 +44,7 @@ import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.roundToInt
 
-private val SpotlightActionsMaxWidth: Dp = MarinerSpacing.minTouchTarget * 6f
+private val SpotlightActionsMaxWidth: Dp = MarinerSpacing.minTouchTarget * 8f
 private const val AMBIENT_DARK_ALPHA = 0.16f
 private const val AMBIENT_LIGHT_ALPHA = 0.08f
 private const val AMBIENT_TAIL_ALPHA = 0.42f
@@ -123,8 +123,9 @@ internal fun HomeSpotlightCard(
     val artOverlay = Brush.verticalGradient(
         0f to scrimColor.copy(alpha = scrimTopAlpha),
         scrimEnd to scrimColor.copy(alpha = scrimBaseAlpha),
-        (scrimEnd + titleStart) / 2f to Color.Transparent,
-        titleStart to MarinerPalette.Background.copy(alpha = if (isLight) 0.82f else 0.64f),
+        scrimEnd + (titleStart - scrimEnd) * 0.3f to Color.Transparent,
+        scrimEnd + (titleStart - scrimEnd) * 0.6f to Color.Transparent,
+        titleStart to MarinerPalette.Background.copy(alpha = if (isLight) 0.86f else 0.72f),
         (titleStart + 1f) / 2f to MarinerPalette.Background.copy(alpha = 0.88f),
         1f to MarinerPalette.Background
     )
@@ -248,7 +249,7 @@ internal fun HomeSpotlightCard(
                     Text(
                         text = overview,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MarinerPalette.TextMuted,
+                        color = MarinerPalette.OnSurfaceVariant,
                         maxLines = OVERVIEW_LINE_LIMIT,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.fillMaxWidth()
@@ -275,8 +276,7 @@ internal fun HomeSpotlightCard(
 @Composable
 private fun spotlightMetadata(card: HomeCard, separator: String): String {
     val context = homeCardMetadata(card)
-    return listOfNotNull(card.subtitle, context)
-        .distinct()
+    return distinctCaptions(card.title, card.subtitle, context)
         .joinToString(separator)
 }
 
@@ -286,23 +286,28 @@ private fun SpotlightProgress(progress: Float, remainingMinutes: Int?) {
         R.string.home_progressPercentage,
         (progress * 100f).roundToInt()
     )
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        HomeProgressLine(
-            progress = progress,
-            contentDescription = percentageLabel,
-            modifier = Modifier.width(MarinerSpacing.minTouchTarget * 2f),
-            trackColor = MarinerPalette.OnSurface.copy(alpha = 0.3f),
-            progressColor = MarinerPalette.PortLight
-        )
-        Text(
-            text = remainingMinutes?.let { stringResource(R.string.home_minutesLeft, it) }
-                ?: percentageLabel,
-            style = MaterialTheme.typography.bodySmall,
-            color = MarinerPalette.OnSurfaceVariant
-        )
+    BoxWithConstraints(Modifier.widthIn(max = SpotlightActionsMaxWidth).fillMaxWidth()) {
+        val labelWidth = (maxWidth - MarinerSpacing.minTouchTarget - MarinerSpacing.md)
+            .coerceAtLeast(0.dp)
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            HomeProgressLine(
+                progress = progress,
+                contentDescription = percentageLabel,
+                modifier = Modifier.weight(1f),
+                trackColor = MarinerPalette.OnSurface.copy(alpha = 0.3f),
+                progressColor = MarinerPalette.PortLight
+            )
+            Text(
+                text = remainingMinutes?.let { stringResource(R.string.home_minutesLeft, it) }
+                    ?: percentageLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MarinerPalette.OnSurfaceVariant,
+                modifier = Modifier.widthIn(max = labelWidth)
+            )
+        }
     }
 }
 

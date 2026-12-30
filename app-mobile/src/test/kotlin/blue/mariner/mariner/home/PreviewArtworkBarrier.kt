@@ -182,6 +182,14 @@ internal fun visibleHomeArtwork(
         val name = node.textStrings().firstOrNull() ?: return@forEach
         librariesByName[name]?.firstNotNullOfOrNull(::libraryArtwork)?.let(visible::add)
     }
+    state.partyInvite?.let { invite ->
+        val path = invite.posterPath?.trim().orEmpty()
+        val visiblePoster = composeRule.onAllNodesWithTag("home-together-art")
+            .fetchSemanticsNodes().any { it.boundsInRoot.isVisibleIn(viewport) }
+        if (path.isNotEmpty() && visiblePoster) {
+            visible += ExpectedArtwork(path, MarinerImageRendition.Card)
+        }
+    }
     state.partySpotlight?.let { room ->
         val title = room.itemTitle.trim()
         if (title.isNotEmpty()) {

@@ -12,12 +12,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerSpacing
 
 /**
  * Persistent theme-aware status-bar scrim shown once the spotlight scrolls up
@@ -46,12 +49,20 @@ internal fun BoxScope.HomeStatusScrim(
     if (fraction <= 0f) return
     val color = if (isLight) MarinerPalette.Background else MarinerPalette.OverlayScrim
     val alpha = if (isLight) LIGHT_SCRIM_TOP_ALPHA else DARK_SCRIM_TOP_ALPHA
+    val height = safeTop + MarinerSpacing.lg
+    val opaque = color.copy(alpha = alpha * fraction)
     Box(
         modifier = Modifier
             .align(Alignment.TopCenter)
             .fillMaxWidth()
-            .height(safeTop)
-            .background(color.copy(alpha = alpha * fraction))
+            .height(height)
+            .background(
+                Brush.verticalGradient(
+                    0f to opaque,
+                    safeTop / height to opaque,
+                    1f to Color.Transparent
+                )
+            )
             .testTag("home-status-scrim")
     )
 }

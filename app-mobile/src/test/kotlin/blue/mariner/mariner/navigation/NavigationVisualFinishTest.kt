@@ -169,8 +169,8 @@ class NavigationVisualFinishTest {
             selected
         )
         assertColorClose(
-            "selection fades into bar surface",
-            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
+            "selection fill extends to the rounded shoulder",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height, true),
             highlightCorner
         )
         assertColorClose(
@@ -187,7 +187,7 @@ class NavigationVisualFinishTest {
 
     @Test
     @Config(qualifiers = "en-w360dp-h640dp")
-    fun `compact phone capsule bar breathes vertically with adaptive icon only selection`() {
+    fun `compact phone bar contains the selected label and all five targets`() {
         composeRule.setChrome(initial = PrimaryDestination.Search)
         val root = composeRule.onRoot().fetchSemanticsNode().boundsInRoot
         val surface = composeRule.onNodeWithTag("primary-navigation-surface")
@@ -217,12 +217,15 @@ class NavigationVisualFinishTest {
                     MarinerSpacing.minTouchTarget + MarinerSpacing.md * 2
                     ).value * density + 1f
         )
-        val title = composeRule.onNodeWithTag("primary-navigation-selected-title")
+        val title = composeRule.onNodeWithText(
+            context.labelFor(PrimaryDestination.Search),
+            useUnmergedTree = true
+        )
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot
         assertTrue(
-            "selected title must sit above the capsule: title=$title surface=$surface",
-            title.bottom <= surface.top + 1f
+            "selected title must sit inside the capsule: title=$title surface=$surface",
+            surface.intersect(title) == title
         )
         PrimaryDestination.entries.forEach { destination ->
             val item = composeRule.onNodeWithTag("nav-tab-${destination.name}")
@@ -337,8 +340,8 @@ class NavigationVisualFinishTest {
             selectedItem.top + 5f * density
         )
         assertColorClose(
-            "rail selection fades into surface",
-            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
+            "rail selection fill extends to the rounded shoulder",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height, true),
             highlightCorner
         )
     }

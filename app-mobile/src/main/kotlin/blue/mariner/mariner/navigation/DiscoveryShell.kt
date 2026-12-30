@@ -31,7 +31,9 @@ internal fun DiscoveryDestination.hidesPrimaryNavigation(): Boolean = when (this
     else -> false
 }
 
-private data class NavigationLabelMetrics(val maxWidth: Dp, val maxHeight: Dp)
+private data class NavigationLabelMetrics(val widths: List<Dp>, val maxHeight: Dp) {
+    val maxWidth = widths.max()
+}
 
 /**
  * Phone and tablet shell that keeps native bottom navigation on compact
@@ -63,19 +65,13 @@ internal fun DiscoveryShell(
                 )
             }
             NavigationLabelMetrics(
-                maxWidth = with(density) {
-                    (layouts.maxOfOrNull { layout -> layout.size.width } ?: 0).toDp()
-                },
+                widths = layouts.map { with(density) { it.size.width.toDp() } },
                 maxHeight = with(density) {
                     (layouts.maxOfOrNull { layout -> layout.size.height } ?: 0).toDp()
                 }
             )
         }
         val destinationCount = PrimaryDestination.entries.size
-        val bottomBarItemWidth = (
-            (maxWidth - BottomBarHorizontalChromeTotal) / destinationCount
-            ).coerceAtLeast(0.dp)
-        val bottomLabelsFit = labelMetrics.maxWidth <= bottomBarItemWidth - MarinerSpacing.sm
         val useRail = maxWidth >= MarinerSpacing.navigationRailMinWidth
         if (useRail) {
             val safeTop = with(density) {
@@ -163,7 +159,7 @@ internal fun DiscoveryShell(
                     MarinerNavigationBar(
                         selected = state.selected,
                         onSelectTab = onSelectTab,
-                        showFullLabels = bottomLabelsFit
+                        labelWidths = labelMetrics.widths
                     )
                 }
             }

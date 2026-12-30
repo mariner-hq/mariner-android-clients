@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -417,6 +418,29 @@ class HomeSpotlightTest {
         ).assertIsDisplayed()
             .performClick()
         assertEquals(1, refreshes)
+    }
+
+    @Test
+    @Config(qualifiers = "de-w320dp-h568dp", fontScale = 2f)
+    fun `long remaining time keeps progress visible at enlarged type`() {
+        val resume = card(
+            id = "item",
+            title = "Orbit",
+            subtitle = " Orbit ",
+            progress = 0.5f,
+            position = 72000.0,
+            duration = 144000.0
+        )
+        composeRule.setHome(
+            state = loadedHome(HomeContent(hasLibraries = true, continueWatching = listOf(resume))),
+            fontScale = 2f
+        )
+        composeRule.onNodeWithText("Orbit").assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.home_minutesLeft, 1200))
+            .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.home_progressPercentage, 50)
+        ).assertIsDisplayed().assertWidthIsAtLeast(MarinerSpacing.minTouchTarget)
     }
 
     @Test
