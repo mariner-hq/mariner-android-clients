@@ -66,6 +66,10 @@ that crosses the cap.
   at the same stack depth, checking owner cleanup and fresh Compose state.
   The Account preview checks layout and pixels after system bars are
   redispatched. The Downloads tooltip capture waits for a stable held press.
+- Native Home contrast and Favorites captures invalidate the window and
+  wait up to five seconds for a nonuniform frame before measuring. Smart playlist
+  previews check that Edit, Rename and Delete sit between the correct
+  playlist headers and meet the minimum target size.
 - Search tests follow Genres, People and Collections from a blank query
   into detail, restore the navigation state and check Back independently
   of Library. Collection controls share a row on tablets and stack at
@@ -657,6 +661,9 @@ that crosses the cap.
   missing artwork and Arabic text at 150% scale.
   Playback tests delay the final save past Back and verify
   that Home refreshes once for the current viewer and preserves focus.
+- `DownloadOptionsScreenTest` verifies that the prepared and original labels
+  and their checked states share an Android accessibility node. It changes
+  the selection through both platform and Compose actions.
 - `OriginalDownloadGatewayTest` checks original selection against fresh options,
   local cancellation, retry and deletion, and preservation across empty and
   competing server preparation lists.

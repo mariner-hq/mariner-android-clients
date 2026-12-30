@@ -1,5 +1,6 @@
 package blue.mariner.mariner.smartplaylists
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -15,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
 
@@ -26,7 +28,10 @@ internal fun SmartPlaylistLayout(
     content: @Composable (Modifier) -> Unit
 ) {
     Column(
-        modifier = modifier.fillMaxSize().safeDrawingPadding(),
+        modifier = modifier
+            .fillMaxSize()
+            .background(MarinerPalette.Background)
+            .safeDrawingPadding(),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         MarinerTopBar(

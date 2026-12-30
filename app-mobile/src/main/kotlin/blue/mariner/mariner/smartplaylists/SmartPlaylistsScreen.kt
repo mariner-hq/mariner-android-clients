@@ -1,7 +1,5 @@
 package blue.mariner.mariner.smartplaylists
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -9,17 +7,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,23 +24,24 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerIcon
 import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerPrimaryButton
-import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTextField
+import blue.mariner.mariner.discovery.DiscoveryActionRow
 import blue.mariner.mariner.discovery.ListingError
 import blue.mariner.mariner.discovery.ListingLoading
 
@@ -216,6 +212,7 @@ private fun SmartPlaylistsLoaded(
             )
             MarinerPrimaryButton(
                 text = stringResource(R.string.smartPlaylists_create),
+                useBrandAccent = true,
                 onClick = onCreate,
                 enabled = !state.isMutating
             )
@@ -237,6 +234,7 @@ private fun SmartPlaylistsLoaded(
                 SmartPlaylistActionRow {
                     MarinerPrimaryButton(
                         text = stringResource(R.string.smartPlaylists_create),
+                        useBrandAccent = true,
                         onClick = onCreate,
                         enabled = !state.isMutating,
                         modifier = Modifier.weight(1f)
@@ -355,73 +353,44 @@ private fun SmartPlaylistRow(
         R.string.smartPlaylists_deleteDescription,
         playlist.name
     )
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.OutlineVariant
-        )
+    DiscoveryActionRow(
+        title = playlist.name,
+        categoryIcon = MarinerIcon.SmartPlaylists,
+        subtitle = playlist.summary,
+        metadata = if (playlist.autoUpdating) {
+            stringResource(R.string.smartPlaylists_autoUpdating)
+        } else {
+            null
+        },
+        rowDescription = rowDescription,
+        openDescription = openLabel,
+        onClick = onOpen
     ) {
-        Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
+        FlowRow(
+            modifier = Modifier.fillMaxWidth(),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale >= 1.3f) 1 else 3,
+            horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = MarinerSpacing.minTouchTarget)
-                    .clickable(role = Role.Button, onClickLabel = openLabel, onClick = onOpen)
-                    .semantics(mergeDescendants = true) {
-                        contentDescription = rowDescription
-                    }
-                    .padding(MarinerSpacing.xs),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-            ) {
-                Text(
-                    text = playlist.name,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MarinerPalette.OnSurface
-                )
-                if (playlist.autoUpdating) {
-                    Text(
-                        text = stringResource(R.string.smartPlaylists_autoUpdating),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MarinerPalette.PortLight
-                    )
-                }
-                Text(
-                    text = playlist.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
-            }
-            FlowRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
-                verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
-            ) {
-                MarinerSecondaryButton(
-                    text = editLabel,
-                    onClick = onEdit,
-                    enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = editDescription }
-                )
-                MarinerSecondaryButton(
-                    text = renameLabel,
-                    onClick = onRename,
-                    enabled = !busy,
-                    modifier = Modifier.semantics { contentDescription = renameDescription }
-                )
-                MarinerSecondaryButton(
-                    text = deleteLabel,
-                    onClick = onDelete,
-                    enabled = !busy,
-                    destructive = true,
-                    modifier = Modifier.semantics { contentDescription = deleteDescription }
-                )
-            }
+            MarinerSecondaryButton(
+                text = editLabel,
+                onClick = onEdit,
+                enabled = !busy,
+                modifier = Modifier.weight(1f).semantics { contentDescription = editDescription }
+            )
+            MarinerSecondaryButton(
+                text = renameLabel,
+                onClick = onRename,
+                enabled = !busy,
+                modifier = Modifier.weight(1f).semantics { contentDescription = renameDescription }
+            )
+            MarinerSecondaryButton(
+                text = deleteLabel,
+                onClick = onDelete,
+                enabled = !busy,
+                destructive = true,
+                modifier = Modifier.weight(1f).semantics { contentDescription = deleteDescription }
+            )
         }
     }
 }

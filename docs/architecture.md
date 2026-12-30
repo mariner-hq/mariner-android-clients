@@ -197,8 +197,9 @@ is under 300dp or the font scale reaches 130%. The mobile
 shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
 discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.
-Mobile sign-in uses the contrast-checked Port Light action colors for
-Continue and Connect. The credentials heading keeps a compact mark, and
+Mobile sign-in, detail Play, Search submit and collection or smart playlist
+creation use the contrast-checked Port Light action colors.
+The credentials heading keeps a compact mark, and
 the server summary identifies the target before the username field.
 Remote HTTP uses a warning symbol alongside the localized warning.
 The shared secure field reports user edits synchronously so a submit in the
@@ -984,6 +985,9 @@ cover Login, Home shelves (Featured/Continue Watching/Up Next/Favorites/
 Recently Added and libraries empty-state distinction), Libraries/Browse with
 paging, Item/Show/Season detail (missing-item play disabled), paged Search
 with read-only people, Account/sign-out confirmation, and direct/HLS playback.
+TV Libraries reuses artwork already cached for recently added titles in
+each library. Category glyphs identify libraries on a cache miss. Opening
+the list adds no artwork requests.
 TV Home distinguishes an unconfigured library from a feed with no highlights.
 In the latter case it directs viewers to Library. After playback closes,
 `TvPlaybackChanges` signals the active account once queued saves settle and

@@ -1,6 +1,7 @@
 package blue.mariner.mariner.favorites
 
 import android.content.Context
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
@@ -12,7 +13,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -29,6 +30,7 @@ import blue.mariner.mariner.discovery.DiscoveryEntryKind
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryQueryUi
+import blue.mariner.mariner.visual.awaitContentDraw
 import blue.mariner.mariner.visual.captureContent
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -45,7 +47,7 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w600dp-h2000dp")
 class FavoritesScreenTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
 
@@ -88,6 +90,7 @@ class FavoritesScreenTest {
         var opened = ""
         var removed = ""
         renderGrid(entries, onOpen = { opened = it }, onRemove = { removed = it })
+        composeRule.awaitContentDraw()
         composeRule.captureContent(File("build/outputs/favorites/grid.png"), 16)
         val first = composeRule.onNodeWithText(entries.first().title).fetchSemanticsNode()
         val fifth = composeRule.onNodeWithText(entries[4].title)
@@ -121,6 +124,7 @@ class FavoritesScreenTest {
             onRemove = { removed = it },
             onLoadMore = { pages++ }
         )
+        composeRule.awaitContentDraw()
         composeRule.captureContent(File("build/outputs/favorites/rtl.png"), 16)
         val list = composeRule.onNode(hasScrollToIndexAction())
         val title = entries.first().title

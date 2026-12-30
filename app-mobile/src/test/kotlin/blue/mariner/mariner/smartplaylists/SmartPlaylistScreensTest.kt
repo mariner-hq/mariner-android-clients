@@ -24,6 +24,8 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.discovery.DiscoveryEntryKind
 import blue.mariner.mariner.discovery.DiscoveryEntryUi
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -41,6 +43,37 @@ class SmartPlaylistScreensTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    @Config(qualifiers = "en-w360dp-h640dp-mdpi")
+    fun `phone separates playlist actions from opening a playlist`() {
+        val playlists = listOf(
+            SmartPlaylistUi("p1", "Weekend dramas", "Genre is Drama", true),
+            SmartPlaylistUi("p2", "Short films", "Under 45 minutes", true),
+            SmartPlaylistUi("p3", "Classics", "Released before 1970", true)
+        )
+        var opened = ""
+        renderList(
+            state = { SmartPlaylistsUiState(SmartPlaylistsState.Loaded(playlists)) },
+            onOpenPlaylist = { id, _ -> opened = id }
+        )
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.captureContent(File("build/outputs/playlists/phone.png"), 16)
+        val first = composeRule.onNodeWithText("Weekend dramas").fetchSemanticsNode().boundsInRoot
+        val second = composeRule.onNodeWithText("Short films").fetchSemanticsNode().boundsInRoot
+        listOf(
+            R.string.smartPlaylists_editDescription,
+            R.string.smartPlaylists_renameDescription,
+            R.string.smartPlaylists_deleteDescription
+        ).forEach { label ->
+            val action = composeRule.onNodeWithContentDescription(
+                context.getString(label, playlists.first().name)
+            ).assertPlaylistTarget().fetchSemanticsNode().boundsInRoot
+            assertTrue(first.bottom <= action.top && action.bottom <= second.top)
+        }
+        composeRule.onNodeWithText("Short films").performClick()
+        assertEquals("p2", opened)
+    }
 
     @Test
     fun `list loading error and empty states expose actions`() {

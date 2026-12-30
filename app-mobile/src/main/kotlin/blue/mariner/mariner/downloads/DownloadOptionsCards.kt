@@ -235,6 +235,17 @@ internal fun DownloadOptionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
+        RadioButton(
+            selected = selected,
+            onClick = null,
+            enabled = enabled,
+            colors = RadioButtonDefaults.colors(
+                selectedColor = MarinerPalette.PortLightForeground,
+                unselectedColor = MarinerPalette.OnSurfaceVariant,
+                disabledSelectedColor = MarinerPalette.TextMuted,
+                disabledUnselectedColor = MarinerPalette.OutlineVariant
+            )
+        )
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
@@ -250,16 +261,5 @@ internal fun DownloadOptionRow(
                 color = MarinerPalette.OnSurfaceVariant
             )
         }
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            enabled = enabled,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = MarinerPalette.PortLightForeground,
-                unselectedColor = MarinerPalette.OnSurfaceVariant,
-                disabledSelectedColor = MarinerPalette.TextMuted,
-                disabledUnselectedColor = MarinerPalette.OutlineVariant
-            )
-        )
     }
 }

@@ -1,15 +1,27 @@
 package blue.mariner.mariner.visual
 
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
 import java.io.File
 import kotlin.math.ceil
 import kotlin.math.floor
 import org.junit.Assert.assertTrue
+
+/** PixelCopy can return the uniform window background before the first native traversal. */
+internal fun AndroidComposeTestRule<*, ComponentActivity>.awaitContentDraw() {
+    waitUntil("Compose content drawn over the window background", 5_000) {
+        runOnUiThread { activity.window.decorView.invalidate() }
+        mainClock.advanceTimeByFrame()
+        waitForIdle()
+        distinctColors(onRoot().captureToImage().asAndroidBitmap()) > 1
+    }
+}
 
 private fun Bitmap.writePreview(file: File) {
     file.parentFile?.mkdirs()

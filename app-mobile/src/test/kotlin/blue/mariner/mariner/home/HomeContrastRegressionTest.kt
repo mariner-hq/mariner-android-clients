@@ -2,6 +2,7 @@ package blue.mariner.mariner.home
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,7 +18,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -30,6 +31,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
+import blue.mariner.mariner.visual.awaitContentDraw
 import blue.mariner.mariner.visual.contrastRatio
 import blue.mariner.mariner.visual.productionThemes
 import java.io.File
@@ -49,7 +51,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class HomeContrastRegressionTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val density: Float = context.resources.displayMetrics.density
@@ -382,7 +384,7 @@ class HomeContrastRegressionTest {
         requireIcon: Boolean,
         expectedContainer: Color? = null
     ): CapsuleMeasurement {
-        composeRule.waitForIdle()
+        composeRule.awaitContentDraw()
         val capsuleNode = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
         val capsule = capsuleNode.boundsInRoot
         val textBounds = composeRule.onNodeWithText(label, useUnmergedTree = true)

@@ -297,6 +297,7 @@ private fun DownloadOptionsForm(
             onClick = onSubmit,
             enabled = !state.isSubmitting,
             loading = state.isSubmitting,
+            useBrandAccent = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .semantics { contentDescription = submitDescription }

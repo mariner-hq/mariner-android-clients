@@ -141,6 +141,7 @@ internal fun ItemDetailActions(
                 text = stringResource(R.string.playback_play),
                 onClick = { onPlay(detail.id, detail.title) },
                 leadingIcon = MarinerIcon.Play,
+                useBrandAccent = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("item-detail-play")

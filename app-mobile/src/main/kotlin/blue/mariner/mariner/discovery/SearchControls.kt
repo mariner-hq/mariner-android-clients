@@ -400,6 +400,7 @@ private fun SearchSubmitButton(enabled: Boolean, onSubmit: () -> Unit, modifier:
         text = stringResource(R.string.search_submit),
         onClick = onSubmit,
         modifier = modifier.testTag("search-submit"),
+        useBrandAccent = true,
         enabled = enabled
     )
 }
