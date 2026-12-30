@@ -22,6 +22,9 @@ The [release guide](docs/release.md) covers APK verification and distribution.
   a playback control fails.
 - Cancelling artwork or live event requests closes unread responses even when
   cancellation arrives immediately after the headers.
+- Mobile and TV sign-in use the latest password edit when you press Done or
+  Enter immediately after typing. Clearing the field and quickly retyping
+  preserves the new input.
 - Mobile persistent navigation finish: compact phones use a floating inset
   tonal bottom capsule with deliberate breathing room and a true capsule
   selection highlight in the elevated highest surface tone, and tablets at
