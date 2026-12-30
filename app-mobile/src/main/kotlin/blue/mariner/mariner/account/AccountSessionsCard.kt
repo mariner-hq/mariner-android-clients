@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
@@ -62,7 +64,8 @@ internal fun AccountSessionsCard(
                 color = MarinerPalette.OnSurfaceVariant
             )
         } else {
-            state.sessions.forEach { session ->
+            state.sessions.forEachIndexed { index, session ->
+                if (index > 0) HorizontalDivider(color = MarinerPalette.OutlineVariant)
                 val busy = session.id in state.busySessionIds
                 Column(
                     modifier = Modifier.fillMaxWidth(),
@@ -70,6 +73,7 @@ internal fun AccountSessionsCard(
                 ) {
                     Text(
                         text = session.title,
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         color = MarinerPalette.TextFoam
                     )
@@ -80,8 +84,8 @@ internal fun AccountSessionsCard(
                         ) {
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MarinerPalette.PortLight,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = MarinerPalette.PortLightForeground,
                                 modifier = Modifier.padding(
                                     horizontal = MarinerSpacing.sm,
                                     vertical = MarinerSpacing.xs
@@ -92,34 +96,35 @@ internal fun AccountSessionsCard(
                     session.metadataLabel?.let { metadata ->
                         Text(
                             text = metadata,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.TextMuted
                         )
                     }
                     Text(
                         text = session.accountLabel,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MarinerPalette.OnSurfaceVariant
-                    )
-                    Text(
-                        text = session.createdLabel,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                     Text(
                         text = session.lastSeenLabel,
-                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(top = MarinerSpacing.sm),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MarinerPalette.OnSurface
+                    )
+                    Text(
+                        text = session.createdLabel,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                     Text(
                         text = session.expiresLabel,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                     if (busy) {
                         Text(
                             text = stringResource(R.string.account_sessionBusy),
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                             color = MarinerPalette.PortLight,
                             modifier = Modifier.semantics {
                                 liveRegion = LiveRegionMode.Polite
@@ -136,7 +141,7 @@ internal fun AccountSessionsCard(
                             onClick = { revokeTarget = session },
                             enabled = !busy,
                             destructive = true,
-                            modifier = Modifier.semantics {
+                            modifier = Modifier.padding(top = MarinerSpacing.sm).semantics {
                                 contentDescription = description
                             }
                         )

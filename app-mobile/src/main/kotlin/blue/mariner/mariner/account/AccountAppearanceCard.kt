@@ -1,6 +1,5 @@
 package blue.mariner.mariner.account
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +85,7 @@ internal fun AccountAppearanceCard(
                 theme.selectionError?.let { message ->
                     Text(
                         text = message,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.Error,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
@@ -122,12 +121,8 @@ private fun ThemeChoiceRow(
         color = if (selected) {
             MarinerPalette.SurfaceContainerHigh
         } else {
-            MarinerPalette.SurfaceContainerLow
-        },
-        border = BorderStroke(
-            width = if (selected) MarinerSpacing.xs else MarinerSpacing.xs / 2,
-            color = if (selected) MarinerPalette.Accent else MarinerPalette.OutlineVariant
-        )
+            MarinerPalette.SurfaceContainer
+        }
     ) {
         AccountAdaptiveRow(Modifier.padding(MarinerSpacing.md)) {
             Column(
@@ -142,7 +137,7 @@ private fun ThemeChoiceRow(
                 description?.takeIf(String::isNotBlank)?.let { text ->
                     Text(
                         text = text,
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = MarinerPalette.OnSurfaceVariant
                     )
                 }
@@ -155,15 +150,15 @@ private fun ThemeChoiceRow(
                     MarinerLoading(contentDescription = applyingLabel)
                     Text(
                         text = applyingLabel,
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MarinerPalette.Accent
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MarinerPalette.PortLightForeground
                     )
                 }
             } else if (selected) {
                 Text(
                     text = selectedLabel,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MarinerPalette.Accent
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MarinerPalette.PortLightForeground
                 )
             }
         }

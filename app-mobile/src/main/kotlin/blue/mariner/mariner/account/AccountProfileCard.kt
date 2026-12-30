@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerAccountAvatar
@@ -22,16 +23,16 @@ import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
 
-/** Profile header with remote avatar or initials fallback, identity and account details. */
+/** Profile header with remote avatar or initials fallback. */
 @Composable
 internal fun AccountProfileCard(
     profile: AccountProfileUi,
     modifier: Modifier = Modifier,
     onChangeAvatar: (() -> Unit)? = null
 ) {
-    AccountSectionCard(
-        title = stringResource(R.string.account_profile),
-        modifier = modifier
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         AccountAdaptiveRow {
             val avatarDescription = stringResource(
@@ -51,7 +52,8 @@ internal fun AccountProfileCard(
             ) {
                 Text(
                     text = profile.displayName,
-                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.semantics { heading() },
+                    style = MaterialTheme.typography.headlineMedium,
                     color = MarinerPalette.TextFoam
                 )
                 Text(
@@ -59,8 +61,8 @@ internal fun AccountProfileCard(
                         R.string.account_sessionUsername,
                         profile.username
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.TextMuted
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MarinerPalette.OnSurfaceVariant
                 )
                 if (profile.isAdmin) {
                     Surface(
@@ -93,25 +95,35 @@ internal fun AccountProfileCard(
                     .semantics { contentDescription = changeDescription }
             )
         }
+    }
+}
+
+@Composable
+internal fun AccountProfileDetails(profile: AccountProfileUi) {
+    AccountSectionCard(title = stringResource(R.string.account_profile)) {
         MarinerMetadataRow(
             label = stringResource(R.string.account_server),
             value = profile.serverUrl
         )
-        MarinerMetadataRow(
-            label = stringResource(R.string.account_persona),
-            value = profile.personaLabel
-        )
+        AccountAdaptiveRow {
+            MarinerMetadataRow(
+                label = stringResource(R.string.account_persona),
+                value = profile.personaLabel,
+                modifier = Modifier.weight(1f)
+            )
+            MarinerMetadataRow(
+                label = stringResource(R.string.account_role),
+                value = profile.roleLabel,
+                modifier = Modifier.weight(1f)
+            )
+        }
         MarinerMetadataRow(
             label = stringResource(R.string.account_contentLimit),
             value = profile.contentLimitLabel
         )
-        MarinerMetadataRow(
-            label = stringResource(R.string.account_role),
-            value = profile.roleLabel
-        )
         Text(
             text = stringResource(R.string.account_kindNote),
-            style = MaterialTheme.typography.bodySmall,
+            style = MaterialTheme.typography.bodyMedium,
             color = MarinerPalette.TextMuted
         )
     }
