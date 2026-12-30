@@ -1,6 +1,5 @@
 package blue.mariner.mariner.preferences
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -174,11 +173,7 @@ private fun PopulatedPreferences(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(MarinerRadius.medium),
-                    color = MarinerPalette.SurfaceContainerLow,
-                    border = BorderStroke(
-                        width = MarinerSpacing.xs / 2,
-                        color = MarinerPalette.OutlineVariant
-                    )
+                    color = MarinerPalette.SurfaceContainer
                 ) {
                     Column(
                         modifier = Modifier.padding(

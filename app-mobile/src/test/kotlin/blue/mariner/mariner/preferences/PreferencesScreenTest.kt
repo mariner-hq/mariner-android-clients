@@ -336,6 +336,23 @@ class PreferencesScreenTest {
     }
 
     @Test
+    @Config(qualifiers = "de-w320dp-h640dp")
+    fun `compact language picker presents the value before reset without squeezing the name`() {
+        setScreen()
+        val label = preferenceLabel(context, "interface.language")
+        val name = composeRule.onNodeWithText(label).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val picker = composeRule.onNodeWithContentDescription(label).assertIsDisplayed()
+            .fetchSemanticsNode().boundsInRoot
+        val reset = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.preferences_resetNamedFormat, label)
+        ).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(name.bottom <= picker.top)
+        assertTrue(picker.bottom <= reset.top)
+        assertEquals(picker.width, name.width, 1f)
+    }
+
+    @Test
     @Config(qualifiers = "de-w320dp-h720dp", fontScale = 2f)
     fun `long reset label leaves room for preference text at double font size`() {
         assertStackedReset(rtl = false)
