@@ -192,6 +192,10 @@ class PartyLiveViewModel @Inject constructor(
             viewerId = viewerId,
             scope = viewModelScope,
             beginGeneration = { roomState.beginStream() },
+            roomRevision = { roomState.revision },
+            onRecoveryExhausted = {
+                if (isCurrent(operation)) failWith(context.getString(R.string.party_actionFailed))
+            },
             onEvent = { event, streamGeneration -> onRoomEvent(event, streamGeneration) },
             onResync = { fresh, streamGeneration -> onRoomResync(fresh, streamGeneration) },
             onUnauthorized = { routeUnauthorized(operation) },

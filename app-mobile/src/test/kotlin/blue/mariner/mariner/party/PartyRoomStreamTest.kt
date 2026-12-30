@@ -19,6 +19,34 @@ import org.junit.Test
 
 class PartyRoomStreamTest {
     @Test
+    fun `open recovers a pause between snapshot and subscription without any frames`() = runTest {
+        val gateway = FakePartyGateway()
+        val room = PartyRoomState(gateway.party("party-1"))
+        val paused = samplePartyDetail(
+            state = PartyState.Live,
+            transport = samplePartyTransport(playing = false)
+        )
+        gateway.partyEventsHandler = {
+            flow {
+                gateway.partyHandler = { paused }
+                emit(SseStreamEvent.Connected(false))
+                awaitCancellation()
+            }
+        }
+        val stream = createStream(
+            gateway = gateway,
+            sleeps = mutableListOf(),
+            beginGeneration = room::beginStream,
+            onEvent = { _, _ -> },
+            onResync = { fresh, generation -> room.applyResync(fresh, generation, "user-1") }
+        )
+        stream.start()
+        testScheduler.runCurrent()
+        stream.stop()
+        assertEquals(paused, room.detail)
+    }
+
+    @Test
     fun `401 is terminal unauthorized without resync or backoff`() = runTest {
         val gateway = FakePartyGateway()
         val events = CopyOnWriteArrayList<String>()
@@ -138,6 +166,8 @@ class PartyRoomStreamTest {
             viewerId = "user-1",
             scope = this,
             beginGeneration = { ++generation },
+            roomRevision = { 0L },
+            onRecoveryExhausted = { error("Unexpected recovery failure") },
             onEvent = { _, eventGeneration ->
                 generations += eventGeneration
                 order += "event"
@@ -203,6 +233,8 @@ class PartyRoomStreamTest {
             viewerId = "user-1",
             scope = this,
             beginGeneration = { ++generation },
+            roomRevision = { 0L },
+            onRecoveryExhausted = { error("Unexpected recovery failure") },
             onEvent = { _, _ -> },
             onResync = { _, _ -> },
             onUnauthorized = {},
@@ -247,6 +279,8 @@ class PartyRoomStreamTest {
             viewerId = "user-1",
             scope = this,
             beginGeneration = { ++generation },
+            roomRevision = { 0L },
+            onRecoveryExhausted = { error("Unexpected recovery failure") },
             onEvent = { event, eventGeneration ->
                 received += event
                 generations += eventGeneration
@@ -344,15 +378,18 @@ class PartyRoomStreamTest {
         onEvent: (PartyRoomEvent, Long) -> Unit,
         onUnauthorized: () -> Unit = {},
         onAccessLost: (PartyDetail?) -> Unit = {},
-        onRoomRemoved: () -> Unit = {}
+        onRoomRemoved: () -> Unit = {},
+        onResync: (PartyDetail, Long) -> Unit = { _, _ -> }
     ): PartyRoomStream = PartyRoomStream(
         partyGateway = gateway,
         partyId = "party-1",
         viewerId = "user-1",
         scope = this,
         beginGeneration = beginGeneration,
+        roomRevision = { 0L },
+        onRecoveryExhausted = { error("Unexpected recovery failure") },
         onEvent = onEvent,
-        onResync = { _, _ -> },
+        onResync = onResync,
         onUnauthorized = onUnauthorized,
         onAccessLost = onAccessLost,
         onRoomRemoved = onRoomRemoved,
