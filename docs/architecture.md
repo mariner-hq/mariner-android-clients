@@ -741,6 +741,9 @@ from the IO dispatcher so cancellation cannot strand an unread response.
 Each Party subscription reads room detail after opening while events continue
 to arrive. A newer room revision supersedes a stale read. Transient failures
 retry after 1, 2, 4 and 8 seconds, then expose manual retry.
+If a live playback control fails while the stream is connected, the client
+cancels any older room read and requests fresh detail. It never resends the
+control automatically because the server may already have applied it.
 Party discovery has a session-fenced shared store with visible
 5s/30s polling, Home Watch together entry/active-room spotlight and ItemDetail
 Start/Join party actions for eligible items only. Profile edits preserve

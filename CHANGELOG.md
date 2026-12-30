@@ -18,7 +18,8 @@ The [release guide](docs/release.md) covers APK verification and distribution.
   Offline progress survives restarts and syncs on reconnection when the server
   supports it and the viewing history still matches.
 - Mobile and TV use playback revisions to protect completed titles from stale
-  saves. Watch parties check for missed pauses after reconnecting.
+  saves. Watch parties check for missed pauses after reconnecting or when
+  a playback control fails.
 - Cancelling artwork or live event requests closes unread responses even when
   cancellation arrives immediately after the headers.
 - Mobile persistent navigation finish: compact phones use a floating inset

@@ -633,7 +633,10 @@ that crosses the cap.
   mutation and check conflicts, account changes and purge. Home tests exclude
   completed or invalid downloads and preserve server results. Party tests
   deliver a pause between snapshot and subscription and race recovery with
-  newer events. Transport tests cancel after headers before caller resumption.
+  newer events. During reconnect, both a control conflict and a lost response
+  must trigger a fresh room read without repeating the control. A late failure
+  after the room ends must not restart recovery. Transport tests cancel after
+  headers before caller resumption.
 - M4 offline tests cover download API/media requests, Room v1->v2->v3->v4 migration
   and local resume state, atomic staging/commit/containment, purge/delete
   markers and no-resurrection, single-copy-preserving multi-rendition sync,
