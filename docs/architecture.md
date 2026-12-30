@@ -692,6 +692,13 @@ or the server's never-expire sentinel means unlimited lifetime. Refreshing
 Downloads replaces stale deadlines and requeues eligible copies previously
 marked expired.
 
+For prepared fragmented MP4s, `LocalMediaExtractors` preserves Media3's
+per-track seek index. When the index has no duration, `FragmentDuration`
+reads the movie and final fragment metadata on the loader thread, with a
+1 MiB limit per box. Unsupported layouts keep Media3's original seek map.
+If duration remains unknown, mobile saves the position locally and waits
+for a measured duration before queuing progress for the server.
+
 Room saves local progress and pending updates atomically. Migration leaves
 existing resume rows local. Download refresh records the server revision;
 without a known revision, only an untouched server history (revision zero)

@@ -638,6 +638,10 @@ that crosses the cap.
   must trigger a fresh room read without repeating the control. A late failure
   after the room ends must not restart recovery. Transport tests cancel after
   headers before caller resumption.
+- `LocalMediaExtractorsTest` uses a generated fragmented MP4 to exercise
+  Media3 duration and seeking past the first fragment. Progress tests check
+  that positions without a duration remain local and that a measured update
+  at the same position can sync.
 - `DownloadExpiryTest` checks server timestamps in seconds against the device
   clock in milliseconds. It covers the last valid millisecond, the expiry
   boundary, unlimited lifetime, displayed dates and recovery on refresh.
