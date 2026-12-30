@@ -60,7 +60,8 @@ internal class LocalDownloadActions(
                 key.accountId,
                 itemId,
                 DownloadLocalState.EXPIRED,
-                error = ERROR_EXPIRED
+                error = ERROR_EXPIRED,
+                expectedDownloadId = downloadId
             ) ?: return failure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
             return OfflineDownloadActionOutcome.Success(latest)
         }
@@ -77,7 +78,8 @@ internal class LocalDownloadActions(
                 key.accountId,
                 itemId,
                 DownloadLocalState.QUEUED,
-                error = ""
+                error = "",
+                expectedDownloadId = downloadId
             ) ?: return failure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         } else {
             row
@@ -120,7 +122,8 @@ internal class LocalDownloadActions(
             key.accountId,
             itemId,
             DownloadLocalState.FAILED,
-            error = OfflineDownloadErrorCodes.CANCELLED
+            error = OfflineDownloadErrorCodes.CANCELLED,
+            expectedDownloadId = downloadId
         ) ?: return failure(OfflineDownloadLocalErrorCodes.PURGE_PENDING)
         return OfflineDownloadActionOutcome.Success(latest)
     }

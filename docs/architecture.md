@@ -633,8 +633,8 @@ the writer, and replay requires an observed completion.
 
 ## Offline storage
 
-`core:offline` owns the Room database and download index (schema v4 with
-non-destructive v1->v2->v3->v4 migrations and exported schemas), keyed by
+`core:offline` owns the Room database and download index (schema v5 with
+non-destructive v1->v2->v3->v4->v5 migrations and exported schemas), keyed by
 normalized server key, account ID and item ID. `OfflineStoragePaths` hashes
 server/account partitions into directories, sanitizes identifiers and rejects
 any path escaping its owning root. `OfflineFileStore` stages and commits files
@@ -678,9 +678,14 @@ only its own HTTP call. The reader closes the stream after the blocking call
 unwinds, so cancellation cannot drain a response concurrently with a read.
 Downloads UI exposes list
 states/progress/expiry/metadata, server-vs-local cancel/retry actions, pending
-purge messaging and options selection (prepared copy tiers/codecs; original
-direct save/share and subtitle/HDR burn-in controls are explicitly deferred for
-a later milestone and are not shown as inert choices). Local offline playback
+purge messaging and options selection. Prepared copies remain the default
+when available. Originals use the authenticated item endpoint, a local
+transfer ID and the same private file store. The persisted `isOriginal`
+flag defaults to false for existing rows. The worker reads it from the
+validated row. A server preparation list cannot identify or expire originals,
+and deleting one never sends a server job deletion. The server provides no
+original expiry or device playback guarantee. Export is unavailable.
+Local offline playback
 reads local resume state without network calls, persists progress/completion
 locally, falls back online when a
 copy is missing/expired/deleted, and releases access on sign-out/account

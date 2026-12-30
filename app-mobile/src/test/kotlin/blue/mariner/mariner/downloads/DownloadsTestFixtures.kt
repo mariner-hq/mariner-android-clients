@@ -178,6 +178,12 @@ internal class FakeOfflineDownloadsGateway : OfflineDownloadsGateway {
         return optionsHandler(session, itemId)
     }
 
+    override suspend fun requestOriginal(
+        session: Session,
+        itemId: String,
+        title: String
+    ): OfflineRequestDownloadOutcome = error("Unexpected original download")
+
     override suspend fun requestDownload(
         session: Session,
         itemId: String,
