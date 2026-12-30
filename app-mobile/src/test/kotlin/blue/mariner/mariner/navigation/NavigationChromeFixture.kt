@@ -4,11 +4,12 @@ import android.graphics.Bitmap
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onRoot
-import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.design.MarinerPalette
 import kotlin.math.roundToInt
 
 internal fun AndroidComposeTestRule<*, *>.setChrome(
@@ -32,7 +33,8 @@ internal fun ComposeTestRule.captureRootBitmap(): Bitmap {
     return onRoot().captureToImage().asAndroidBitmap()
 }
 
-internal fun dominantColorInTopBand(
+/** Sample just outside the icon, within the full-strength part of the selection. */
+internal fun navigationItemBackground(
     density: Float,
     bitmap: Bitmap,
     root: Rect,
@@ -40,25 +42,14 @@ internal fun dominantColorInTopBand(
 ): Color {
     val scaleX = bitmap.width / root.width
     val scaleY = bitmap.height / root.height
-    val inset = MarinerSpacing.lg.value * density
-    val bandTop = 5f * density
-    val bandBottom = 7f * density
-    val left = ((bounds.left + inset - root.left) * scaleX).roundToInt()
-        .coerceIn(0, bitmap.width - 1)
-    val right = ((bounds.right - inset - root.left) * scaleX).roundToInt()
-        .coerceIn(left + 1, bitmap.width)
-    val top = ((bounds.top + bandTop - root.top) * scaleY).roundToInt()
-        .coerceIn(0, bitmap.height - 1)
-    val bottom = ((bounds.top + bandBottom - root.top) * scaleY).roundToInt()
-        .coerceIn(top + 1, bitmap.height)
-    val counts = HashMap<Int, Int>()
-    for (y in top until bottom) {
-        for (x in left until right) {
-            val pixel = bitmap.getPixel(x, y)
-            counts[pixel] = (counts[pixel] ?: 0) + 1
-        }
-    }
-    val dominant = counts.maxByOrNull { it.value }?.key
-        ?: error("navigation item has no rendered pixels")
-    return Color(dominant)
+    val x = ((bounds.center.x - 12f * density - root.left) * scaleX).roundToInt()
+    val y = ((bounds.center.y - root.top) * scaleY).roundToInt()
+    return Color(bitmap.getPixel(x, y))
+}
+
+internal fun navigationTone(depth: Float, selected: Boolean = false): Color {
+    val surface = MarinerPalette.OnSurface.copy(alpha = 0.08f * (1f - depth))
+        .compositeOver(MarinerPalette.SurfaceContainer)
+    if (!selected) return surface
+    return MarinerPalette.PortLight.copy(alpha = 0.12f).compositeOver(surface)
 }

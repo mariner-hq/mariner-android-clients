@@ -58,15 +58,11 @@ class NavigationChromeContrastTest {
             PrimaryDestination.entries.forEach { destination ->
                 val item = composeRule.onNodeWithTag("nav-tab-${destination.name}")
                     .fetchSemanticsNode().boundsInRoot
-                val expectedBackground = if (destination == PrimaryDestination.Home) {
-                    MarinerPalette.SurfaceContainerHighest
-                } else {
-                    MarinerPalette.SurfaceContainer
-                }
-                val background = dominantColorInTopBand(density, bitmap, root, item)
+                val selected = destination == PrimaryDestination.Home
+                val background = navigationItemBackground(density, bitmap, root, item)
                 assertColorClose(
                     "$name ${destination.name} background",
-                    expectedBackground,
+                    navigationTone(0.5f, selected),
                     background
                 )
                 val label = composeRule.onNodeWithText(
@@ -122,15 +118,11 @@ class NavigationChromeContrastTest {
             PrimaryDestination.entries.forEach { destination ->
                 val item = composeRule.onNodeWithTag("nav-tab-${destination.name}")
                     .fetchSemanticsNode().boundsInRoot
-                val expectedBackground = if (destination == PrimaryDestination.Home) {
-                    MarinerPalette.SurfaceContainerHighest
-                } else {
-                    MarinerPalette.SurfaceContainer
-                }
-                val background = dominantColorInTopBand(density, bitmap, root, item)
+                val selected = destination == PrimaryDestination.Home
+                val background = navigationItemBackground(density, bitmap, root, item)
                 assertColorClose(
                     "$name ${destination.name} background",
-                    expectedBackground,
+                    navigationTone(0.5f, selected),
                     background
                 )
                 val icon = regionContrast(

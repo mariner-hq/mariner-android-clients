@@ -8,11 +8,7 @@ import androidx.compose.ui.res.painterResource
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerIconGlyph
 
-/**
- * Custom Mariner navigation glyph with an optically balanced, slightly heavier
- * selected weight. The selected glyph keeps the same 24dp grid and swaps only
- * stroke weight, so selection never shifts layout or reads as a filled icon.
- */
+/** Selected silhouettes share the outline glyphs' grid so tabs stay still. */
 @Composable
 internal fun NavigationGlyph(
     destination: PrimaryDestination,
