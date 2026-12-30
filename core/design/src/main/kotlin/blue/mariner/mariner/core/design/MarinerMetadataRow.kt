@@ -17,12 +17,12 @@ fun MarinerMetadataRow(label: String, value: String, modifier: Modifier = Modifi
     ) {
         Text(
             text = label,
-            style = MaterialTheme.typography.labelMedium,
-            color = MarinerPalette.TextMuted
+            style = MaterialTheme.typography.labelLarge,
+            color = MarinerPalette.OnSurfaceVariant
         )
         Text(
             text = value,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodyLarge,
             color = MarinerPalette.OnSurface
         )
     }

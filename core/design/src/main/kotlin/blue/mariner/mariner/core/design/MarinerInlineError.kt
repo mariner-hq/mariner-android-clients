@@ -1,6 +1,5 @@
 package blue.mariner.mariner.core.design
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -25,36 +25,40 @@ fun MarinerInlineError(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val surface = MarinerPalette.Error.copy(alpha = 0.08f)
+        .compositeOver(MarinerPalette.SurfaceContainerLow)
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(MarinerRadius.medium),
-        color = MarinerPalette.SurfaceContainerLow,
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = MarinerPalette.Error
-        )
+        color = surface
     ) {
         Column(
-            modifier = Modifier.padding(MarinerSpacing.md),
-            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
+            modifier = Modifier.padding(
+                horizontal = MarinerSpacing.lg,
+                vertical = MarinerSpacing.md
+            ),
+            verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
         ) {
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
-                color = MarinerPalette.Error,
+                color = MarinerPalette.accessibleContentFor(surface, MarinerPalette.Error),
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
             )
             TextButton(
                 onClick = onRetry,
                 modifier = Modifier.heightIn(min = MarinerSpacing.minTouchTarget),
                 colors = ButtonDefaults.textButtonColors(
-                    contentColor = MarinerPalette.PortLightForeground,
+                    contentColor = MarinerPalette.accessibleContentFor(
+                        surface,
+                        MarinerPalette.PortLightForeground
+                    ),
                     disabledContentColor = MarinerPalette.TextMuted
                 )
             ) {
                 Text(
                     text = retryText,
-                    style = MaterialTheme.typography.labelLarge
+                    style = MarinerTypography.action
                 )
             }
         }

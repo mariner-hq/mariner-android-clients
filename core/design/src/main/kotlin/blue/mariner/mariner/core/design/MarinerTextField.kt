@@ -391,7 +391,7 @@ private fun FieldLeadingIcon(icon: MarinerIcon, focused: Boolean) {
         painter = painterResource(icon.resourceId),
         contentDescription = null,
         modifier = Modifier.size(MarinerSpacing.xl),
-        tint = if (focused) MarinerPalette.PortLight else MarinerPalette.TextMuted
+        tint = if (focused) MarinerPalette.PortLightForeground else MarinerPalette.TextMuted
     )
 }
 
@@ -405,13 +405,13 @@ private fun marinerTextFieldColors(): TextFieldColors = OutlinedTextFieldDefault
     unfocusedContainerColor = MarinerPalette.SurfaceContainerLow,
     disabledContainerColor = MarinerPalette.SurfaceContainerLowest,
     errorContainerColor = MarinerPalette.SurfaceContainerLow,
-    cursorColor = MarinerPalette.PortLight,
+    cursorColor = MarinerPalette.PortLightForeground,
     errorCursorColor = MarinerPalette.Error,
-    focusedBorderColor = MarinerPalette.PortLight,
+    focusedBorderColor = MarinerPalette.PortLightForeground,
     unfocusedBorderColor = MarinerPalette.Outline,
     disabledBorderColor = MarinerPalette.OutlineVariant,
     errorBorderColor = MarinerPalette.Error,
-    focusedLabelColor = MarinerPalette.PortLight,
+    focusedLabelColor = MarinerPalette.PortLightForeground,
     unfocusedLabelColor = MarinerPalette.OnSurfaceVariant,
     disabledLabelColor = MarinerPalette.TextMuted,
     errorLabelColor = MarinerPalette.Error,

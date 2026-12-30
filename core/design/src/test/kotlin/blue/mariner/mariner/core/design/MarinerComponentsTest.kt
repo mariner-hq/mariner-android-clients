@@ -2,8 +2,10 @@ package blue.mariner.mariner.core.design
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -43,7 +45,8 @@ class MarinerComponentsTest {
                 MarinerPrimaryButton(
                     text = "Connecting",
                     onClick = { clicks += 1 },
-                    loading = true
+                    loading = true,
+                    leadingIcon = MarinerIcon.Server
                 )
             }
         }
@@ -55,6 +58,12 @@ class MarinerComponentsTest {
 
         composeRule.onNodeWithText("Unavailable").assertIsNotEnabled()
         composeRule.onNodeWithText("Connecting").assertIsNotEnabled()
+            .assert(
+                SemanticsMatcher.expectValue(
+                    SemanticsProperties.ProgressBarRangeInfo,
+                    ProgressBarRangeInfo.Indeterminate
+                )
+            )
     }
 
     @Test

@@ -20,6 +20,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -260,6 +261,11 @@ private fun CollectionRow(
         rowDescription = rowDescription,
         onClick = onOpen
     ) {
+        val actionWidth = if (LocalDensity.current.fontScale >= 1.5f) {
+            Modifier.fillMaxWidth()
+        } else {
+            Modifier
+        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.sm),
@@ -269,14 +275,14 @@ private fun CollectionRow(
                 text = renameLabel,
                 onClick = onRename,
                 enabled = !busy,
-                modifier = Modifier.semantics { contentDescription = renameDescription }
+                modifier = actionWidth.semantics { contentDescription = renameDescription }
             )
             MarinerSecondaryButton(
                 text = deleteLabel,
                 onClick = onDelete,
                 enabled = !busy,
                 destructive = true,
-                modifier = Modifier.semantics { contentDescription = deleteDescription }
+                modifier = actionWidth.semantics { contentDescription = deleteDescription }
             )
         }
     }

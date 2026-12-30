@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,6 +30,26 @@ import org.robolectric.annotation.GraphicsMode
 class MarinerDiscoveryComponentsTest {
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    @Config(qualifiers = "w320dp-h800dp", fontScale = 2f)
+    fun `large text keeps the track name and selected value on separate lines`() {
+        composeRule.setMarinerContent {
+            MarinerListRow(
+                title = "English subtitles",
+                subtitle = "Closed captions",
+                trailingText = "Selected",
+                onClick = {}
+            )
+        }
+        fun bounds(text: String) = composeRule.onNodeWithText(text, useUnmergedTree = true)
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val subtitle = bounds("Closed captions")
+        val selection = bounds("Selected")
+        assertTrue(selection.top >= subtitle.bottom)
+        assertEquals(subtitle.left, selection.left, 1f)
+        composeRule.onAllNodes(hasClickAction()).assertCountEquals(1)
+    }
 
     @Test
     fun `top bar renders heading back and action with accessible targets`() {

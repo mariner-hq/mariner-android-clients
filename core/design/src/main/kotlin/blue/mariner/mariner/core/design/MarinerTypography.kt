@@ -6,6 +6,12 @@ import androidx.compose.ui.unit.sp
 
 /** Semantic type ramp shared by every Android shell. */
 object MarinerTypography {
+    /** Action labels have their own scale so compact badges can remain small. */
+    val action = TextStyle(
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        fontWeight = FontWeight.SemiBold
+    )
     val displayLarge = TextStyle(
         fontSize = 40.sp,
         lineHeight = 48.sp,
@@ -29,7 +35,7 @@ object MarinerTypography {
     val titleMedium = TextStyle(
         fontSize = 16.sp,
         lineHeight = 24.sp,
-        fontWeight = FontWeight.Medium
+        fontWeight = FontWeight.SemiBold
     )
     val bodyLarge = TextStyle(
         fontSize = 16.sp,

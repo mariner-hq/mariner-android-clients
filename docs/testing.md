@@ -1135,7 +1135,9 @@ that crosses the cap.
   retry/refresh, selection, recomposition/lifecycle re-entry and account scope
   switching with stale response fencing, asserting one catalog load per scope
   without a request loop.
-- Shared design component tests cover buttons, fields, messages, top bars,
+- Shared design component tests check indeterminate progress on loading
+  buttons and separate lines for the track name and selected value at 200%
+  text size. They also cover buttons, fields, messages, top bars,
   cards, list rows, metadata rows, progress semantics, 48dp targets, click and
   read-only states, RTL and large font behavior, the non-sensitive search
   field controlled selection with no password or autofill content type, and

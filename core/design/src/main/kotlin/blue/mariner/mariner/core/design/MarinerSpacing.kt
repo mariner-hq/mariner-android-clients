@@ -13,6 +13,7 @@ object MarinerSpacing {
     val xxl: Dp = 24.dp
     val minTouchTarget: Dp = 48.dp
     val maxContentWidth: Dp = 720.dp
+    val listRowInlineMinWidth: Dp = 300.dp
 
     /** Persistent navigation uses a rail at and above this measured width. */
     val navigationRailMinWidth: Dp = 600.dp

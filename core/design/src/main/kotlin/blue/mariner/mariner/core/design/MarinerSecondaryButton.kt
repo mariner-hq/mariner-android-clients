@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -24,30 +23,28 @@ fun MarinerSecondaryButton(
         destructive -> MarinerPalette.Error
         else -> MarinerPalette.OnSurface
     }
-    val borderColor = when {
-        !enabled -> MarinerPalette.OutlineVariant
-        destructive -> MarinerPalette.Error
-        else -> MarinerPalette.Outline
-    }
+    val container = MarinerPalette.SurfaceContainerHigh
     OutlinedButton(
         onClick = onClick,
         modifier = modifier.heightIn(min = MarinerSpacing.minTouchTarget),
         enabled = enabled,
+        contentPadding = MarinerActionPadding,
         shape = RoundedCornerShape(MarinerRadius.medium),
         colors = ButtonDefaults.outlinedButtonColors(
-            containerColor = MarinerPalette.SurfaceContainerLow,
-            contentColor = contentColor,
+            containerColor = container,
+            contentColor = MarinerPalette.accessibleContentFor(container, contentColor),
             disabledContainerColor = MarinerPalette.SurfaceContainerLowest,
             disabledContentColor = contentColor
         ),
-        border = BorderStroke(
-            width = MarinerSpacing.xs / 2,
-            color = borderColor
-        )
+        border = if (destructive && enabled) {
+            BorderStroke(MarinerSpacing.xs / 4, MarinerPalette.Error)
+        } else {
+            null
+        }
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = MarinerTypography.action,
             textAlign = TextAlign.Center
         )
     }

@@ -188,7 +188,12 @@ Shared Compose primitives in `core:design` cover buttons, text fields with
 IME/focus support, message/loading states, inline retry errors and M2
 discovery chrome (`MarinerTopBar`, `MarinerSectionHeader`, `MarinerMediaCard`,
 `MarinerListRow`, `MarinerMetadataRow`) with accessible semantics, 48dp targets
-and RTL/large-font support. The mobile
+and RTL/large-font support. Shared actions use a dedicated label style. Loading
+replaces the leading icon with a spinner and exposes indeterminate progress
+on the disabled button. Secondary actions use a tonal surface with an
+outline reserved for destructive actions. Track and detail rows move the
+trailing value below the title and subtitle when the available text width
+is under 300dp or the font scale reaches 130%. The mobile
 shell uses Hilt `AppViewModel`, `LoginViewModel`, `HomeViewModel` and M2
 discovery ViewModels with a `SessionGateway`/`DiscoveryGateway` seam,
 immutable UI state and lifecycle-aware collection.

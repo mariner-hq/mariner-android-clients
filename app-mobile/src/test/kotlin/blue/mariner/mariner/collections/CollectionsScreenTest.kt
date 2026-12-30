@@ -73,6 +73,12 @@ class CollectionsScreenTest {
         val name = composeRule.onNodeWithText("Weekend", useUnmergedTree = true)
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertTrue("Collection name is squeezed into $name", name.width > name.height)
+        val rename = composeRule.onNodeWithText(context.getString(R.string.collections_rename))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        val delete = composeRule.onNodeWithText(context.getString(R.string.collections_delete))
+            .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+        assertTrue(rename.bottom < delete.top)
+        assertEquals(rename.width, delete.width, 1f)
     }
 
     @Test
