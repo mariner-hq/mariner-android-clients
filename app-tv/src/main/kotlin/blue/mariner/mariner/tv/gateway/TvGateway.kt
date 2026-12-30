@@ -7,20 +7,19 @@ import blue.mariner.mariner.core.api.ItemDetail
 import blue.mariner.mariner.core.api.MediaRequestResolver
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
-import blue.mariner.mariner.core.api.PlaybackStateResponse
-import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.SeasonDetail
 import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.core.playback.PlaybackProgressGateway
 
 /**
  * App-facing TV discovery and playback gateway over the authenticated API client.
  * Media requests are built only inside `core:api` and returned as scoped
  * [PlaybackMediaRequest] values so the TV shell never touches OkHttp directly.
  */
-interface TvGateway {
+interface TvGateway : PlaybackProgressGateway {
     suspend fun home(): HomeResponse
 
     suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries
@@ -46,19 +45,13 @@ interface TvGateway {
 
     suspend fun technicalInfo(itemId: String): TechnicalInfoResponse
 
-    suspend fun playbackState(itemId: String): PlaybackStateResponse?
-
-    suspend fun updatePlaybackState(
-        itemId: String,
-        request: PlaybackUpdateRequest
-    ): PlaybackStateResponse?
-
     suspend fun startHlsSession(
         itemId: String,
         startSeconds: Double? = null,
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
-        hdr: Boolean? = null
+        hdr: Boolean? = null,
+        playbackSync: Boolean = false
     ): HlsSessionResponse
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)
@@ -69,7 +62,11 @@ interface TvGateway {
     fun mediaRequests(): MediaRequestResolver? = null
 
     /** Builds a scoped direct-play request through [blue.mariner.mariner.core.api.MediaRequestResolver]. */
-    fun directMediaRequest(itemId: String, startSeconds: Double? = null): PlaybackMediaRequest
+    fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double? = null,
+        playbackSync: Boolean = false
+    ): PlaybackMediaRequest
 
     /** Builds a scoped HLS playlist request through [blue.mariner.mariner.core.api.MediaRequestResolver]. */
     fun hlsMediaRequest(masterPlaylistUrl: String): PlaybackMediaRequest

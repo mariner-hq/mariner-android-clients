@@ -1,5 +1,6 @@
 package blue.mariner.mariner.core.api
 
+import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
@@ -70,13 +71,29 @@ internal interface MarinerApiService {
         @Body request: PlaybackUpdateRequest
     ): Response<PlaybackStateResponse>
 
+    @POST(MarinerApiPaths.PLAYBACK_SYNC)
+    suspend fun launchPlaybackSync(
+        @Path("id", encoded = true) id: String,
+        @Body empty: RequestBody
+    ): Response<PlaybackSyncResponse>
+
+    @GET(MarinerApiPaths.PLAYBACK_SYNC)
+    suspend fun playbackSync(@Path("id", encoded = true) id: String): Response<PlaybackSyncResponse>
+
+    @PUT(MarinerApiPaths.PLAYBACK_SYNC)
+    suspend fun updatePlaybackSync(
+        @Path("id", encoded = true) id: String,
+        @Body request: PlaybackSyncRequest
+    ): Response<PlaybackSyncResponse>
+
     @GET(MarinerApiPaths.HLS)
     suspend fun startHlsSession(
         @Path("id", encoded = true) id: String,
         @Query("start_seconds") startSeconds: Double?,
         @Query("client_session_id") clientSessionId: String?,
         @Query("subtitle_track_id") subtitleTrackId: String?,
-        @Query("hdr") hdr: Boolean?
+        @Query("hdr") hdr: Boolean?,
+        @Query("playback_sync") playbackSync: Boolean?
     ): Response<HlsSessionResponse>
 
     @DELETE(MarinerApiPaths.HLS_SESSION)

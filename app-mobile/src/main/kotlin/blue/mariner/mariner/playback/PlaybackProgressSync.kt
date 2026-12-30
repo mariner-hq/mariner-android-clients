@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
@@ -35,7 +36,16 @@ internal class PlaybackProgressSync(
     private var serverFailures: Int = 0
     private var serverNextAttemptAt: Long = 0L
 
-    fun reset() {
+    var online: OnlinePlaybackProgress? = null
+        private set
+
+    fun reset(itemId: String? = null, account: SessionSignOutFence? = null) {
+        online?.invalidate()
+        online = if (itemId != null && account != null) {
+            OnlinePlaybackProgress(gateway, itemId, account.userId) { isCurrentAccount(account) }
+        } else {
+            null
+        }
         epoch += 1
         allowedPreviousFinalEpoch = null
         policy.reset()
@@ -92,7 +102,7 @@ internal class PlaybackProgressSync(
                         )
                     }
                 } else {
-                    saveOnline(save, itemId, account, saveEpoch)
+                    saveOnline(save, account, saveEpoch)
                 }
             }
         }
@@ -120,15 +130,11 @@ internal class PlaybackProgressSync(
 
     private suspend fun saveOnline(
         save: PlaybackProgressDecision.Save,
-        itemId: String,
         account: SessionSignOutFence,
         saveEpoch: Long
     ) {
         try {
-            gateway.updatePlaybackState(
-                itemId,
-                PlaybackUpdateRequest(save.positionSeconds, save.durationSeconds)
-            )
+            online?.save(save, saveEpoch) ?: return
             if (saveEpoch == epoch) policy.onSaveSucceeded(save)
         } catch (cancellation: CancellationException) {
             throw cancellation

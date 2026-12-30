@@ -18,6 +18,8 @@ import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.Person
 import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.Season
@@ -156,6 +158,24 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
 internal data class DirectRequestCall(val itemId: String, val startSeconds: Double?)
 
 internal class FakeTvGateway : TvGateway {
+    val launches = CopyOnWriteArrayList<Boolean>()
+    val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
+    val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
+    var snapshot: PlaybackSyncResponse? = null
+
+    override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
+        launches += launch
+        return snapshot
+    }
+
+    override suspend fun updatePlaybackSync(
+        itemId: String,
+        request: PlaybackSyncRequest
+    ): PlaybackSyncResponse {
+        mutations += request
+        return checkNotNull(snapshot).copy(outcome = "conflict")
+    }
+
     val homeCalls = CopyOnWriteArrayList<Unit>()
     val browseRequests = CopyOnWriteArrayList<BrowseRequest>()
     val itemRequests = CopyOnWriteArrayList<String>()
@@ -298,8 +318,10 @@ internal class FakeTvGateway : TvGateway {
         startSeconds: Double?,
         clientSessionId: String?,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        hdr: Boolean?,
+        playbackSync: Boolean
     ): HlsSessionResponse {
+        readOnlyRequests += playbackSync
         val request = TvPlaybackTestHlsStart(
             itemId,
             startSeconds,
@@ -321,7 +343,12 @@ internal class FakeTvGateway : TvGateway {
         return hlsPlaylistStatusHandler(masterPlaylistUrl)
     }
 
-    override fun directMediaRequest(itemId: String, startSeconds: Double?): PlaybackMediaRequest {
+    override fun directMediaRequest(
+        itemId: String,
+        startSeconds: Double?,
+        playbackSync: Boolean
+    ): PlaybackMediaRequest {
+        readOnlyRequests += playbackSync
         directRequests += DirectRequestCall(itemId, startSeconds)
         return directRequestHandler(itemId, startSeconds)
     }

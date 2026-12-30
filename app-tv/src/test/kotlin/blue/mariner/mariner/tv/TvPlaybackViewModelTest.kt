@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -35,6 +36,41 @@ class TvPlaybackViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `one launch survives direct fallback and foreground HLS remint after conflict`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.snapshot = PlaybackSyncResponse(
+            1,
+            "user-1",
+            8,
+            sampleTvPlaybackState(),
+            "current",
+            true,
+            "launch"
+        )
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        player.loadAndAwaitPrepare(engine, "Arrival")
+        player.emitReadyAndAwaitState(engine)
+        assertEquals(DirectRequestCall("item-1", 30.0), gateway.directRequests.single())
+        player.seekTo(40_000L)
+        awaitTvCondition { gateway.mutations.size == 1 }
+        engine.emit(TvPlaybackEngineEvent.Failed(statusCode = 500))
+        awaitTvCondition { engine.prepares.size == 2 }
+        player.emitReadyAndAwaitState(engine)
+        gateway.technicalInfoHandler = { sampleTvTechnicalInfo(probeState = "pending") }
+        player.onBackground()
+        player.onForeground()
+        awaitTvCondition { engine.prepares.size == 3 }
+        player.close()
+        assertEquals(listOf(true), gateway.launches)
+        assertEquals(listOf(true, true, true), gateway.readOnlyRequests)
+        assertEquals(2, gateway.startHlsRequests.size)
+        assertEquals("launch", gateway.mutations.single().launchId)
+        assertTrue(gateway.updateRequests.isEmpty())
+        assertTrue(gateway.playbackStateRequests.isEmpty())
+    }
 
     @Test
     fun `direct plan resumes saved position and drives ready and play pause`() = runTest {
