@@ -173,8 +173,7 @@ class OfflineMigrationTest {
         }
     }
 
-    @Test
-    fun `version 3 completed resume survives without scheduling a write`() = runTest {
+    private fun createVersionThreeDatabase() {
         createVersionTwoDatabase()
         openLegacyDatabase(3) { sqlite ->
             sqlite.execSQL(
@@ -202,6 +201,44 @@ class OfflineMigrationTest {
                 "INSERT INTO offline_playback_state VALUES ('server-a','account-1','item-1',99,100,1,25)"
             )
         }
+    }
+
+    @Test
+    fun `version 4 pending prepared deletion retains its job and cleanup intent`() = runTest {
+        createVersionThreeDatabase()
+        openLegacyDatabase(4) { sqlite ->
+            sqlite.execSQL(
+                """
+                CREATE TABLE offline_playback_history (
+                    serverKey TEXT NOT NULL, accountId TEXT NOT NULL, itemId TEXT NOT NULL,
+                    lineage TEXT NOT NULL, revision INTEGER, remoteCompleted INTEGER NOT NULL,
+                    sending_id TEXT, sending_position REAL, sending_duration REAL, sending_completed INTEGER,
+                    queued_id TEXT, queued_position REAL, queued_duration REAL, queued_completed INTEGER,
+                    PRIMARY KEY(serverKey, accountId, itemId))
+                """.trimIndent()
+            )
+            sqlite.execSQL(
+                "UPDATE offline_downloads SET remoteCleanupPending = 1, " +
+                    "deletionRequestedAt = 50, localState = 'deleting', expiresAt = 100"
+            )
+        }
+        val database = openMigratedDatabase()
+        try {
+            val row = requireNotNull(database.downloads().find("server-a", "account-1", "item-1"))
+            assertFalse(row.isOriginal)
+            assertEquals("download-legacy", row.downloadId)
+            assertEquals(DownloadLocalState.DELETING, row.localState)
+            assertEquals(50L, row.deletionRequestedAt)
+            assertEquals(100L, row.expiresAt)
+            assertTrue(row.remoteCleanupPending)
+        } finally {
+            database.close()
+        }
+    }
+
+    @Test
+    fun `version 3 completed resume survives without scheduling a write`() = runTest {
+        createVersionThreeDatabase()
         val database = openMigratedDatabase()
         try {
             assertEquals(
