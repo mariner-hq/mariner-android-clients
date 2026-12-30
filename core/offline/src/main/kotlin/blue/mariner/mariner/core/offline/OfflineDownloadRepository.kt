@@ -100,7 +100,7 @@ class OfflineDownloadRepository(
         positionSeconds,
         durationSeconds,
         completed
-    )
+    )?.state
 
     suspend fun readLocalPlaybackState(
         serverKey: String,

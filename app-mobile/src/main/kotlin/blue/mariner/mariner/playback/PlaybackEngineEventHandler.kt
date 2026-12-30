@@ -55,7 +55,7 @@ internal class PlaybackEngineEventHandler(
                 host.machine.apply(PlaybackPhaseEvent.End)
                 // Capture the finishing play before publishing an actionable Replay state.
                 host.requestCurrentProgressSave(
-                    if (host.localPlayback) host.scope else host.cleanupScope,
+                    host.cleanupScope,
                     PlaybackProgressTrigger.Final
                 )
                 host.extras.onPlaybackEnded()

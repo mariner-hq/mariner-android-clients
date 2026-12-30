@@ -56,6 +56,7 @@ internal class OfflineGatewayFixture(scope: CoroutineScope, database: OfflineDat
         clock = { now }
     )
     val scheduler = RecordingScheduler()
+    val playbackScheduler = RecordingScheduler()
     val queue = WorkManagerDownloadQueue(scheduler)
     val sessionGateway = OfflineFakeSessionGateway(null)
     private val coordinator = OfflineDownloadCoordinator(
@@ -68,6 +69,7 @@ internal class OfflineGatewayFixture(scope: CoroutineScope, database: OfflineDat
         repository = repository,
         coordinator = coordinator,
         queue = queue,
+        playbackWork = OfflinePlaybackWork(playbackScheduler),
         clock = { now }
     )
     val lifecycle = OfflineSessionLifecycle(sessionGateway, gateway, coordinator, queue, repository)

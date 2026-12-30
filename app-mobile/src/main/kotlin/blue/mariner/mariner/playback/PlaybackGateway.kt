@@ -17,7 +17,12 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
 /** Public account identity fence for local playback progress writes. */
-data class PlaybackLocalAccount(val serverUrl: String, val userId: String)
+data class PlaybackLocalAccount(
+    val serverUrl: String,
+    val userId: String,
+    val writer: blue.mariner.mariner.core.offline.OfflinePlaybackWriter? = null,
+    val fence: blue.mariner.mariner.core.session.SessionSignOutFence? = null
+)
 
 /**
  * Ends an HLS reader with the exact client generation that started it.

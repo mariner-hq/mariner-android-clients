@@ -71,7 +71,8 @@ interface OfflineDownloadsGateway {
         itemId: String,
         positionSeconds: Double,
         durationSeconds: Double? = null,
-        completed: Boolean = false
+        completed: Boolean = false,
+        writer: blue.mariner.mariner.core.offline.OfflinePlaybackWriter? = null
     ): Boolean
 
     suspend fun clearLocalResume(session: Session, itemId: String): Boolean

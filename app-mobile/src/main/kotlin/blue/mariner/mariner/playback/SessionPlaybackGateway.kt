@@ -285,6 +285,14 @@ class SessionPlaybackGateway(
     ): Boolean {
         val session = sessionGateway.session.value ?: return false
         if (expectedAccount == null) return false
+        if (expectedAccount.fence != null &&
+            (
+                sessionGateway.currentSignOutFence() != expectedAccount.fence ||
+                    expectedAccount.writer == null
+                )
+        ) {
+            return false
+        }
         if (session.serverUrl != expectedAccount.serverUrl ||
             session.userId != expectedAccount.userId
         ) {
@@ -295,7 +303,8 @@ class SessionPlaybackGateway(
             itemId,
             positionSeconds,
             durationSeconds,
-            completed
+            completed,
+            expectedAccount.writer
         )
     }
 

@@ -11,8 +11,6 @@ data class PlaybackTiming(
     val hlsStartTimeoutMs: Long = DEFAULT_HLS_START_TIMEOUT_MS,
     val hlsStartRetryDelaysMs: List<Long> = DEFAULT_HLS_START_RETRY_DELAYS_MS,
     val hlsDeleteTimeoutMs: Long = DEFAULT_HLS_DELETE_TIMEOUT_MS,
-    val progressServerRetryDelaysMs: List<Long> =
-        DEFAULT_PROGRESS_SERVER_RETRY_DELAYS_MS,
     val extrasLoadTimeoutMs: Long = DEFAULT_EXTRAS_LOAD_TIMEOUT_MS,
     val markersPollIntervalMs: Long = DEFAULT_MARKERS_POLL_INTERVAL_MS,
     val markersPollMaxAttempts: Int = DEFAULT_MARKERS_POLL_MAX_ATTEMPTS,
@@ -32,8 +30,6 @@ data class PlaybackTiming(
         const val DEFAULT_HLS_START_TIMEOUT_MS: Long = 30_000L
         val DEFAULT_HLS_START_RETRY_DELAYS_MS: List<Long> = listOf(1_000L, 1_500L)
         const val DEFAULT_HLS_DELETE_TIMEOUT_MS: Long = 5_000L
-        val DEFAULT_PROGRESS_SERVER_RETRY_DELAYS_MS: List<Long> =
-            listOf(30_000L, 60_000L, 300_000L)
 
         /**
          * Kept for source compatibility with existing timing fixtures; subtitle

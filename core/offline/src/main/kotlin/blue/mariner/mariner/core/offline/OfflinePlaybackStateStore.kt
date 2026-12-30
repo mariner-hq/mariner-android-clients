@@ -6,6 +6,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
+internal data class PlaybackCommit(val state: OfflinePlaybackStateEntity, val needsWork: Boolean)
+
 /** Validation, storage and cleanup of local offline playback resume state. */
 internal class OfflinePlaybackStateStore(
     private val database: OfflineDatabase,
@@ -45,8 +47,10 @@ internal class OfflinePlaybackStateStore(
         positionSeconds: Double,
         durationSeconds: Double?,
         completed: Boolean,
-        writer: OfflinePlaybackWriter? = null
-    ): OfflinePlaybackStateEntity? = transaction {
+        writer: OfflinePlaybackWriter? = null,
+        retainLocalOnConflict: Boolean = false,
+        isCurrent: () -> Boolean = { true }
+    ): PlaybackCommit? = transaction {
         if (!positionSeconds.isFinite() || positionSeconds < 0.0) return@transaction null
         if (durationSeconds != null &&
             (!durationSeconds.isFinite() || durationSeconds < 0.0)
@@ -56,7 +60,10 @@ internal class OfflinePlaybackStateStore(
         if (!usable(serverKey, accountId, itemId)) return@transaction null
         val current = history.find(serverKey, accountId, itemId)
             ?: OfflinePlaybackHistory(serverKey, accountId, itemId)
-        if (writer != null && current.writer() != writer) return@transaction null
+        val retired = writer != null && current.writer() != writer
+        if (retired && (!retainLocalOnConflict || current.writer().copyId != writer?.copyId)) {
+            return@transaction null
+        }
         val positiveDuration = durationSeconds?.takeIf { it > 0.0 }
         val clampedPosition = if (positiveDuration != null) {
             positionSeconds.coerceAtMost(positiveDuration)
@@ -77,9 +84,15 @@ internal class OfflinePlaybackStateStore(
             completed = computedCompleted,
             updatedAt = clock()
         )
+        if (!isCurrent()) return@transaction null
         playbackStates.upsert(state)
-        history.upsert(current.record(state))
-        state
+        val next = if (retired) current else current.record(state)
+        if (!retired) history.upsert(next)
+        // Offline ticks replace one queued point. Wake again when a PUT is already
+        // frozen or completion overtakes an ordinary point, never once per tick.
+        val needsWork = next.queued != null &&
+            (current.queued == null || (next.queued.completed && !current.queued.completed))
+        PlaybackCommit(state, needsWork)
     }
 
     suspend fun read(

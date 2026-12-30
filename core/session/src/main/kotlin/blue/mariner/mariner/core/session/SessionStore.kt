@@ -85,10 +85,15 @@ class SessionStore(
      * failures keep the cached session usable offline. Read or client-creation
      * failures leave the store signed out with a restore notice.
      */
-    suspend fun restore() {
+    suspend fun restore() = restoreMatching(null)
+
+    /** A cold worker must never replace a UI login or undo a local sign-out. */
+    suspend fun restoreForWork(matches: (Session) -> Boolean) = restoreMatching(matches)
+
+    private suspend fun restoreMatching(matches: ((Session) -> Boolean)?) {
         val owner = mutation.withLock {
-            generation += 1
-            val operation = generation
+            if (matches != null && generation != 0L) return
+            if (matches == null) generation += 1
             val persisted = try {
                 persistence.read()
             } catch (cancellation: CancellationException) {
@@ -102,6 +107,9 @@ class SessionStore(
                 clearActive()
                 return@withLock null
             }
+            if (matches != null && !matches(persisted)) return
+            if (matches != null) generation += 1
+            val operation = generation
             val client = try {
                 createClient(persisted, operation)
             } catch (cancellation: CancellationException) {

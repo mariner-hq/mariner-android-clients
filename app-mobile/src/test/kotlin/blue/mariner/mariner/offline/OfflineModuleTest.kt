@@ -70,7 +70,8 @@ class OfflineModuleTest {
                     val runtime = OfflineModule.provideDownloadWorkRuntime(
                         repository,
                         transport,
-                        ownership
+                        ownership,
+                        OfflinePlaybackWork(scheduler)
                     )
                     val installer = OfflineModule.provideOfflineRuntimeInstaller(
                         Provider { runtime }
@@ -86,7 +87,8 @@ class OfflineModuleTest {
                         sessionGateway,
                         repository,
                         coordinator,
-                        queue
+                        queue,
+                        OfflinePlaybackWork(scheduler)
                     )
                     val lifecycle = OfflineModule.provideOfflineSessionLifecycle(
                         sessionGateway,

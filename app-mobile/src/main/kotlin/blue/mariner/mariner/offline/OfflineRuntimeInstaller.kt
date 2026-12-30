@@ -1,5 +1,6 @@
 package blue.mariner.mariner.offline
 
+import blue.mariner.mariner.core.offline.DownloadWorkRequest
 import blue.mariner.mariner.core.offline.DownloadWorkRuntime
 import blue.mariner.mariner.core.offline.DownloadWorkRuntimeRegistry
 import dagger.hilt.EntryPoint
@@ -29,6 +30,8 @@ private class LazyDownloadWorkRuntime(private val runtimeProvider: Provider<Down
 
     override suspend fun isSessionActive(serverKey: String, accountId: String): Boolean =
         delegate.isSessionActive(serverKey, accountId)
+
+    override fun onCopyReady(request: DownloadWorkRequest) = delegate.onCopyReady(request)
 }
 
 /** Hilt entry point used by the Application because fields cannot use lateinit. */
@@ -36,4 +39,6 @@ private class LazyDownloadWorkRuntime(private val runtimeProvider: Provider<Down
 @InstallIn(SingletonComponent::class)
 interface OfflineRuntimeEntryPoint {
     fun offlineRuntimeInstaller(): OfflineRuntimeInstaller
+
+    fun offlinePlaybackSync(): OfflinePlaybackSync
 }

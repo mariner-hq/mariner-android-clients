@@ -99,6 +99,7 @@ internal class PlaybackAttemptResolver(
             return null
         }
         if (!isCurrent()) return null
+        progressSync.captureLocal(copy.writer)
         val savedState = if (fixedStartMs != null) {
             null
         } else {

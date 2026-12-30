@@ -8,6 +8,7 @@ import blue.mariner.mariner.core.offline.OfflineDownloadCoordinator
 import blue.mariner.mariner.core.offline.OfflineDownloadEntity
 import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.offline.OfflinePlaybackWriter
 import blue.mariner.mariner.core.offline.OfflinePurgeOutcome
 import blue.mariner.mariner.core.offline.OfflineRestoreResult
 import blue.mariner.mariner.core.offline.OfflineRetrySummary
@@ -27,6 +28,7 @@ class SessionOfflineDownloadsGateway(
     private val repository: OfflineDownloadRepository,
     private val coordinator: OfflineDownloadCoordinator,
     private val queue: DownloadWorkQueue,
+    private val playbackWork: OfflinePlaybackWork,
     private val clock: () -> Long = System::currentTimeMillis
 ) : OfflineDownloadsGateway {
     private val sync = OfflineDownloadSync(repository, coordinator, queue, clock)
@@ -63,7 +65,11 @@ class SessionOfflineDownloadsGateway(
             return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
         }
         val metadataList = valid.map { OfflineDownloadMetadataMapper.map(it, key) }
-        return OfflineSyncOutcome.Success(sync.sync(key, metadataList))
+        val result = sync.sync(key, metadataList)
+        if (sessionGateway.currentSignOutFence() == fence && metadataList.isNotEmpty()) {
+            playbackWork.enqueue(key, refresh = true)
+        }
+        return OfflineSyncOutcome.Success(result)
     }
 
     override suspend fun downloadOptions(
@@ -152,7 +158,9 @@ class SessionOfflineDownloadsGateway(
         val copy = repository.lookupLocalCopy(key.serverKey, key.accountId, itemId)
             ?: return null
         val validatedResume = repository.readLocalResume(key.serverKey, key.accountId, itemId)
-        return copy.copy(resume = validatedResume)
+        val writer = repository.playbackOutbox.open(key.serverKey, key.accountId, itemId)
+            ?: return null
+        return copy.copy(resume = validatedResume, writer = writer)
     }
 
     override suspend fun localResume(session: Session, itemId: String): OfflineLocalPlaybackState? {
@@ -168,19 +176,28 @@ class SessionOfflineDownloadsGateway(
         itemId: String,
         positionSeconds: Double,
         durationSeconds: Double?,
-        completed: Boolean
+        completed: Boolean,
+        writer: OfflinePlaybackWriter?
     ): Boolean {
         val key = OfflineAccountIdentity.from(session) ?: return false
-        if (!isActive(key) || itemId.isBlank()) return false
-        if (repository.isPurgePending(key.serverKey, key.accountId)) return false
-        return repository.saveLocalPlaybackState(
-            serverKey = key.serverKey,
-            accountId = key.accountId,
-            itemId = itemId,
-            positionSeconds = positionSeconds,
-            durationSeconds = durationSeconds,
-            completed = completed
-        ) != null
+        val fence = sessionGateway.downloadFence(key) ?: return false
+        val outbox = repository.playbackOutbox
+        val owner = writer ?: outbox.open(key.serverKey, key.accountId, itemId) ?: return false
+        if (owner.serverKey != key.serverKey ||
+            owner.accountId != key.accountId ||
+            owner.itemId != itemId ||
+            sessionGateway.currentSignOutFence() != fence
+        ) {
+            return false
+        }
+        return outbox.saveFromPlayer(
+            owner,
+            positionSeconds,
+            durationSeconds,
+            completed,
+            isCurrent = { sessionGateway.currentSignOutFence() == fence },
+            schedule = { playbackWork.enqueue(key) }
+        )
     }
 
     override suspend fun clearLocalResume(session: Session, itemId: String): Boolean {
@@ -211,7 +228,14 @@ class SessionOfflineDownloadsGateway(
     override suspend fun restoreLocalCatalogue(session: Session): OfflineRestoreResult {
         val key = OfflineAccountIdentity.from(session) ?: return emptyRestore()
         if (!isActive(key)) return emptyRestore()
-        return coordinator.restoreLocalCatalogue(key.serverKey, key.accountId)
+        val restored = coordinator.restoreLocalCatalogue(key.serverKey, key.accountId)
+        if (!restored.pendingPurge &&
+            repository.playbackOutbox.pending(key.serverKey, key.accountId).isNotEmpty() &&
+            isActive(key)
+        ) {
+            playbackWork.enqueue(key)
+        }
+        return restored
     }
 
     override suspend fun retryPendingDeletions(session: Session): OfflineRetrySummary {

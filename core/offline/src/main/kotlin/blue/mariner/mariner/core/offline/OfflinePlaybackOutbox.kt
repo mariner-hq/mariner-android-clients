@@ -9,7 +9,10 @@ data class OfflinePlaybackWriter internal constructor(
     val accountId: String,
     val itemId: String,
     internal val lineage: String
-)
+) {
+    // The initial UUID belongs to the copy and survives remote conflicts only.
+    internal val copyId: String get() = lineage.substringBefore(':')
+}
 
 /** Frozen progress only. The account ID is the expected authenticated viewer. */
 @ConsistentCopyVisibility
@@ -48,7 +51,31 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
         durationSeconds,
         completed,
         writer
-    )
+    )?.state
+
+    /** A conflict retires uploads, while that same copy may still record its local resume. */
+    suspend fun saveFromPlayer(
+        writer: OfflinePlaybackWriter,
+        positionSeconds: Double,
+        durationSeconds: Double?,
+        completed: Boolean,
+        isCurrent: () -> Boolean,
+        schedule: () -> Unit
+    ): Boolean {
+        val commit = store.save(
+            writer.serverKey,
+            writer.accountId,
+            writer.itemId,
+            positionSeconds,
+            durationSeconds,
+            completed,
+            writer,
+            retainLocalOnConflict = true,
+            isCurrent = isCurrent
+        ) ?: return false
+        if (commit.needsWork && isCurrent()) schedule()
+        return true
+    }
 
     suspend fun pending(serverKey: String, accountId: String): List<OfflinePlaybackWriter> =
         store.transaction {
@@ -65,9 +92,11 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
     suspend fun discover(
         writer: OfflinePlaybackWriter,
         revision: Long,
-        completed: Boolean
+        completed: Boolean,
+        isCurrent: () -> Boolean = { true }
     ): OfflinePlaybackWriter? = store.transaction {
         val current = current(writer) ?: return@transaction null
+        if (!isCurrent()) return@transaction null
         val base = current.revision ?: 0L
         if (revision < base || current.sending != null || (revision == 0L && completed)) {
             return@transaction null
@@ -98,9 +127,11 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
         progress: OfflinePlaybackProgress,
         result: OfflineProgressResult,
         revision: Long,
-        completed: Boolean
+        completed: Boolean,
+        isCurrent: () -> Boolean = { true }
     ): Boolean = store.transaction {
         val current = current(progress.writer) ?: return@transaction false
+        if (!isCurrent()) return@transaction false
         if (current.progress() != progress ||
             revision < progress.baseRevision
         ) {
@@ -133,7 +164,7 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
         }
 
     private fun OfflinePlaybackHistory.retire(revision: Long, completed: Boolean) = copy(
-        lineage = UUID.randomUUID().toString(),
+        lineage = "${writer().copyId}:${UUID.randomUUID()}",
         revision = revision,
         remoteCompleted = completed,
         queued = null,

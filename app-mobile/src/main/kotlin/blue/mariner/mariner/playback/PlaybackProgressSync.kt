@@ -1,7 +1,7 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PlaybackUpdateRequest
+import blue.mariner.mariner.core.offline.OfflinePlaybackWriter
 import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
@@ -16,25 +16,22 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * Serializes progress decisions and requests around [PlaybackProgressPolicy].
- * Local playback persists progress locally first and only attempts bounded
- * best-effort server sync with backoff after transport failures. Online
- * playback keeps the existing server-first policy retry behavior.
+ * Local saves commit to Room. Connected work owns delivery and retries.
  */
 internal class PlaybackProgressSync(
     private val gateway: PlaybackGateway,
     private val isCurrentAccount: (SessionSignOutFence) -> Boolean,
-    private val onUnauthorized: (SessionSignOutFence) -> Unit,
-    private val timing: PlaybackTiming = PlaybackTiming(),
-    private val clock: () -> Long = System::currentTimeMillis
+    private val onUnauthorized: (SessionSignOutFence) -> Unit
 ) {
     private val policy = PlaybackProgressPolicy()
     private val mutex = Mutex()
     private var epoch: Long = 0L
     private var allowedPreviousFinalEpoch: Long? = null
-    private var serverSyncJob: Job? = null
-    private var serverSyncToken: Long = 0L
-    private var serverFailures: Int = 0
-    private var serverNextAttemptAt: Long = 0L
+    private var localWriter: OfflinePlaybackWriter? = null
+
+    fun captureLocal(writer: OfflinePlaybackWriter?) {
+        if (localWriter == null) localWriter = writer
+    }
 
     var online: OnlinePlaybackProgress? = null
         private set
@@ -49,10 +46,7 @@ internal class PlaybackProgressSync(
         epoch += 1
         allowedPreviousFinalEpoch = null
         policy.reset()
-        serverSyncJob?.cancel()
-        serverSyncJob = null
-        serverSyncToken += 1
-        resetServerBackoff()
+        localWriter = null
     }
 
     /** Resets playback policy but lets an in-flight Ended final save still persist. */
@@ -75,6 +69,7 @@ internal class PlaybackProgressSync(
     ): Job? {
         if (durationMs <= 0L) return null
         val saveEpoch = epoch
+        val writer = localWriter
         val positionSeconds = positionMs / 1000.0
         val durationSeconds = durationMs / 1000.0
         return scope.launch {
@@ -90,16 +85,8 @@ internal class PlaybackProgressSync(
                 val decision = policy.decide(positionSeconds, durationSeconds, trigger)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 if (local) {
-                    val saved = saveLocal(itemId, save, account)
-                    if (saved) {
-                        if (saveEpoch == epoch) policy.onSaveSucceeded(save)
-                        scheduleServerSync(
-                            scope = scope,
-                            itemId = itemId,
-                            save = save,
-                            account = account,
-                            allowed = saveEpoch == epoch || preserveReplayFinal
-                        )
+                    if (saveLocal(itemId, save, account, writer) && saveEpoch == epoch) {
+                        policy.onSaveSucceeded(save)
                     }
                 } else {
                     saveOnline(save, account, saveEpoch)
@@ -111,14 +98,20 @@ internal class PlaybackProgressSync(
     private suspend fun saveLocal(
         itemId: String,
         save: PlaybackProgressDecision.Save,
-        account: SessionSignOutFence
+        account: SessionSignOutFence,
+        writer: OfflinePlaybackWriter?
     ): Boolean = try {
         gateway.saveLocalResume(
             itemId = itemId,
             positionSeconds = save.positionSeconds,
             durationSeconds = save.durationSeconds,
             completed = save.completesPlayback,
-            expectedAccount = PlaybackLocalAccount(account.serverUrl, account.userId)
+            expectedAccount = PlaybackLocalAccount(
+                account.serverUrl,
+                account.userId,
+                writer,
+                account
+            )
         )
     } catch (cancellation: CancellationException) {
         throw cancellation
@@ -142,56 +135,5 @@ internal class PlaybackProgressSync(
             if (saveEpoch == epoch) policy.onSaveFailed()
             if (error is MarinerError.Unauthorized) onUnauthorized(account)
         }
-    }
-
-    private fun scheduleServerSync(
-        scope: CoroutineScope,
-        itemId: String,
-        save: PlaybackProgressDecision.Save,
-        account: SessionSignOutFence,
-        allowed: Boolean
-    ) {
-        if (!allowed) return
-        if (!isCurrentAccount(account)) return
-        if (clock() < serverNextAttemptAt) return
-        if (serverSyncJob?.isActive == true) return
-        val token = ++serverSyncToken
-        serverSyncJob = scope.launch {
-            try {
-                gateway.updatePlaybackState(
-                    itemId,
-                    PlaybackUpdateRequest(save.positionSeconds, save.durationSeconds)
-                )
-                if (token == serverSyncToken) resetServerBackoff()
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: MarinerError) {
-                if (token != serverSyncToken) return@launch
-                if (error is MarinerError.Unauthorized) {
-                    onUnauthorized(account)
-                } else {
-                    recordServerFailure(token)
-                }
-            } catch (_: RuntimeException) {
-                recordServerFailure(token)
-            } finally {
-                if (token == serverSyncToken) serverSyncJob = null
-            }
-        }
-    }
-
-    private fun recordServerFailure(token: Long) {
-        if (token != serverSyncToken) return
-        val delays = timing.progressServerRetryDelaysMs
-        if (delays.isEmpty()) return
-        val index = serverFailures.coerceAtMost(delays.lastIndex)
-        val delayMs = delays[index].coerceAtLeast(0L)
-        serverFailures = (serverFailures + 1).coerceAtMost(delays.size)
-        serverNextAttemptAt = clock() + delayMs
-    }
-
-    private fun resetServerBackoff() {
-        serverFailures = 0
-        serverNextAttemptAt = 0L
     }
 }

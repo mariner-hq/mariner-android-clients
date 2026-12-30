@@ -41,8 +41,7 @@ internal class PlaybackSessionController(
     internal val scope: CoroutineScope,
     trickplayImageLoader: TrickplayImageLoader,
     preferencesSource: PlaybackPreferencesSource,
-    countdownSleeper: PlaybackCountdownSleeper,
-    clock: () -> Long = System::currentTimeMillis
+    countdownSleeper: PlaybackCountdownSleeper
 ) {
     private val mutableState = MutableStateFlow(PlaybackUiState())
     val uiState: StateFlow<PlaybackUiState> = mutableState.asStateFlow()
@@ -67,9 +66,7 @@ internal class PlaybackSessionController(
     internal val progressSync = PlaybackProgressSync(
         gateway = playbackGateway,
         isCurrentAccount = ::isCurrentAccount,
-        onUnauthorized = ::handleUnauthorizedFailure,
-        timing = timing,
-        clock = clock
+        onUnauthorized = ::handleUnauthorizedFailure
     )
     private val resolver = PlaybackAttemptResolver(playbackGateway, capabilities, progressSync)
     private val eventHandler = PlaybackEngineEventHandler(this, errorMessages)

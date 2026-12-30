@@ -161,7 +161,7 @@ class PlaybackLocalPlaybackTest {
             engine.positionMs = 20_000L
             ticker.tick()
             awaitCondition { gateway.saveLocalResumeRequests.size == 1 }
-            awaitCondition { gateway.updateRequests.size == 1 }
+            assertTrue(gateway.updateRequests.isEmpty())
             withContext(Dispatchers.Default) { delay(30L) }
             assertEquals(20.0, gateway.saveLocalResumeRequests.first().positionSeconds, 0.0)
             assertFalse(gateway.saveLocalResumeRequests.first().completed)
@@ -169,7 +169,7 @@ class PlaybackLocalPlaybackTest {
             engine.positionMs = 25_000L
             ticker.tick()
             awaitCondition { gateway.saveLocalResumeRequests.size == 2 }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             viewModel.seekTo(30_000L)
             awaitCondition {
@@ -177,7 +177,7 @@ class PlaybackLocalPlaybackTest {
                     it.positionSeconds == 30.0 && it.durationSeconds == 100.0
                 }
             }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             viewModel.togglePlayPause()
             awaitCondition { gateway.saveLocalResumeRequests.size >= 4 }
@@ -188,13 +188,13 @@ class PlaybackLocalPlaybackTest {
             awaitCondition {
                 gateway.saveLocalResumeRequests.lastOrNull()?.completed == true
             }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
 
             assertTrue(viewModel.uiState.value.isLocal)
             viewModel.close()
             awaitCondition { engine.releaseCount == 1 }
             withContext(Dispatchers.Default) { delay(30L) }
-            assertEquals(1, gateway.updateRequests.size)
+            assertTrue(gateway.updateRequests.isEmpty())
             assertTrue(gateway.technicalInfoRequests.isEmpty())
             assertTrue(gateway.playbackStateRequests.isEmpty())
         } finally {
