@@ -55,8 +55,9 @@ internal fun ItemDetailHero(
         onToggleFavorite != null ||
         onAddToCollection != null
     val hasActions = detail.id.isNotBlank() && hasItemAction
+    val heroBackdrop = detail.backdropPath?.takeIf { it.isNotBlank() } ?: detail.posterPath
     DetailHeroStage(
-        backdropPath = detail.backdropPath,
+        backdropPath = heroBackdrop,
         viewportWidth = viewportWidth,
         viewportHeight = viewportHeight,
         testTagPrefix = "item-detail"
@@ -70,7 +71,7 @@ internal fun ItemDetailHero(
                     title = displayTitle,
                     metadataLine = metadataLine.takeIf { it.isNotEmpty() },
                     posterPath = detail.posterPath,
-                    backdropPath = detail.backdropPath,
+                    backdropPath = heroBackdrop,
                     hasArtwork = detail.hasArtwork,
                     viewportWidth = viewportWidth,
                     stacked = stackedIdentity,

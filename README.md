@@ -17,7 +17,7 @@ Start a film on your TV, pick it up on your phone or save a few episodes for the
 
 ## What's inside
 
-- **Your library.** Browse by title, genre or cast. Open a show to explore its seasons and episodes.
+- **Your library.** Browse by title, genre or cast. Open a show to explore its seasons and episodes. On phones and tablets, a movie without a separate backdrop uses its poster as the background on the detail page.
 - **Search on mobile.** Open Genres, People or Collections before typing. Press Back to retrace your steps without losing your place in Library.
 - **Playback.** Stream directly or let the server adapt the video to your connection. Jump ten seconds in either direction and resume from your last position.
 - **Phone and tablet.** Download for offline viewing, organize collections, build smart playlists and watch together with synchronized playback, chat and reactions.
