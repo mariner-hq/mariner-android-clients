@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,6 +19,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
@@ -30,9 +30,11 @@ import blue.mariner.mariner.tv.components.TvWideArtwork
 /** Reuse the shelf rendition. A remote move must never issue a backdrop request. */
 @Composable
 internal fun TvHomeStageArt(card: TvHomeCardUi, viewportWidth: Dp, revision: Int) {
-    val image = remember(card.artworkPath, revision) {
-        card.artworkPath?.let { MarinerImageLoader.Shared.cachedImage(it) }
-    }
+    val image = MarinerImageLoader.Shared.rememberCachedImage(
+        card.artworkPath,
+        MarinerImageRendition.Card,
+        revision
+    )
     Box(Modifier.fillMaxSize().background(MarinerPalette.MaritimeInner)) {
         if (image != null) {
             Image(

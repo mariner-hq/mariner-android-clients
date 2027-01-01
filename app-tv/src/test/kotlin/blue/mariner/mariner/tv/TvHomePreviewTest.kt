@@ -1,18 +1,26 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.core.api.ArtworkFetchResult
+import blue.mariner.mariner.core.design.MarinerImageLoader
+import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.discovery.TvEntryKind
@@ -26,9 +34,13 @@ import blue.mariner.mariner.tv.home.TvHomeSpotlightSource
 import blue.mariner.mariner.tv.home.TvHomeSpotlightUi
 import blue.mariner.mariner.tv.home.TvHomeState
 import blue.mariner.mariner.tv.home.TvHomeUiState
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -322,13 +334,83 @@ class TvHomePreviewTest {
     }
 
     @Test
+    fun `focused stage drops old artwork across same path and namespace replacement`() {
+        val path = "/preview/poster-desert.png"
+        val loader = MarinerImageLoader.Shared
+        val requests = CopyOnWriteArrayList<String>()
+        fun configure(color: Int): CompletableDeferred<Unit> {
+            val gate = CompletableDeferred<Unit>()
+            val bytes = ByteArrayOutputStream()
+            Bitmap.createBitmap(32, 18, Bitmap.Config.ARGB_8888).apply {
+                eraseColor(color)
+                compress(Bitmap.CompressFormat.PNG, 100, bytes)
+            }
+            loader.configure("viewer") { requested, _ ->
+                requests += requested
+                gate.await()
+                ArtworkFetchResult.Success(bytes.toByteArray(), "image/png")
+            }
+            return gate
+        }
+
+        fun stagePixel(): Int {
+            val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+            return bitmap.getPixel(bitmap.width * 4 / 5, bitmap.height / 5)
+        }
+
+        val initial = configure(Color.RED)
+        val state = populatedState(withArtwork = false)
+        val content = (state.state as TvHomeState.Loaded).content
+        val row = content.rows.first().copy(cards = listOf(card("f1", "Amber Coast", path)))
+        setHome(state.copy(state = TvHomeState.Loaded(content.copy(rows = listOf(row)))))
+        composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
+            .performKeyInput { pressKey(Key.DirectionDown) }
+        composeRule.onNodeWithText("Amber Coast").assertIsFocused()
+        composeRule.waitUntil(5_000) { requests.isNotEmpty() }
+        val placeholder = stagePixel()
+        initial.complete(Unit)
+        composeRule.waitUntil(5_000) { Color.red(stagePixel()) > 128 }
+        assertRendition(path, MarinerImageRendition.Card)
+        assertEquals(listOf(path), requests)
+
+        val replacement = composeRule.runOnIdle {
+            loader.configure(null, null)
+            configure(Color.GREEN)
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(5_000) { requests.size >= 2 }
+        assertNull(loader.cachedImage(path, MarinerImageRendition.Card))
+        assertEquals(placeholder, stagePixel())
+        replacement.complete(Unit)
+        composeRule.waitUntil(5_000) { Color.green(stagePixel()) > 128 }
+        assertRendition(path, MarinerImageRendition.Card)
+        composeRule.onNodeWithText("Amber Coast").assertIsFocused()
+        assertEquals(listOf(path, path), requests)
+    }
+
+    private fun assertRendition(path: String, expected: MarinerImageRendition) {
+        val cached = MarinerImageRendition.entries.filter {
+            MarinerImageLoader.Shared.cachedImage(path, it) != null
+        }
+        assertEquals(path, listOf(expected), cached)
+    }
+
+    @Test
     fun `renders populated 1280x720 LTR cinematic home preview`() {
         val requested = configureArtwork()
         setHome(populatedState())
-        composeRule.waitForArtwork(requested)
+        val hero = "/preview/backdrop-harbor.png"
+        val cards = listOf("desert", "city", "alpine", "forest", "ocean")
+            .map { "/preview/poster-$it.png" }
+        val expected = (cards + hero).sorted()
+        val loader = MarinerImageLoader.Shared
+        composeRule.waitUntil(10_000) {
+            loader.cachedImage(hero, MarinerImageRendition.Backdrop) != null &&
+                cards.all { loader.cachedImage(it, MarinerImageRendition.Card) != null }
+        }
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
         capturePreview("tv_home_1280x720_ltr.png")
-        val beforeFocus = requested.toList()
+        assertEquals(expected, requested.sorted())
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG)
             .performKeyInput { pressKey(Key.DirectionDown) }
         composeRule.onNodeWithText("Amber Coast").assertIsFocused()
@@ -339,7 +421,9 @@ class TvHomePreviewTest {
         composeRule.onNodeWithText("Night Signal").performKeyInput { pressKey(Key.DirectionUp) }
         composeRule.onNodeWithTag(TV_HOME_PLAY_TEST_TAG).assertIsFocused()
         composeRule.onNodeWithTag(TV_HOME_STAGE_TAG).assertDoesNotExist()
-        assertEquals("shelf previews must reuse loaded artwork", beforeFocus, requested)
+        assertEquals("shelf previews must reuse loaded artwork", expected, requested.sorted())
+        assertRendition(hero, MarinerImageRendition.Backdrop)
+        cards.forEach { assertRendition(it, MarinerImageRendition.Card) }
     }
 
     @Test

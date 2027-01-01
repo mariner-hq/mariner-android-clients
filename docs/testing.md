@@ -664,7 +664,10 @@ that crosses the cap.
   hidden or replaced, and check stale Play errors for missing and expired files.
 - TV Home tests distinguish a library with no highlights from a server with
   no libraries. Focus tests cover the first shelf preview and returning
-  to the lead item. Edge tests check years and watched percentages within
+  to the lead item. A gated Card fetch checks the rendered stage before and
+  after same-path session replacement. Preview tests check exact hero and
+  shelf renditions and request counts across focus moves.
+  Edge tests check years and watched percentages within
   partially visible cards after horizontal navigation in both directions.
   Preview captures include a focused card with artwork,
   missing artwork and Arabic text at 150% scale.
