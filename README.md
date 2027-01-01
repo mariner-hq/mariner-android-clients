@@ -23,7 +23,7 @@ Start a film on your TV, pick it up on your phone or save a few episodes for the
 - **Playback.** Stream directly or let the server adapt the video to your connection. Jump ten seconds in either direction and resume from your last position.
 - **Player settings.** Adjust speed, switch between playable audio tracks and limit resolution when multiple sizes are available. On TV and in mobile downloads, choose embedded captions when the player detects them. On TV, Back closes settings before leaving playback.
 - **Phone and tablet.** Download for offline viewing, organize collections, build smart playlists and watch together with synchronized playback, chat and reactions.
-- **TV.** Browse with the remote, move sideways through a shelf and press Back to return to the title you were exploring. In details, press Down past the last season or episode to read cast and crew, then Up to return to your selection.
+- **TV.** Browse with the remote and move sideways through a shelf. In details, press Down to reach cast and crew. Select a linked person to explore their titles, then press Back to return to the same credit. You can also open people from Search.
 
 ## Getting started
 

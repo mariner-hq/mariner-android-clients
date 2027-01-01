@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.DpRect
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
+import blue.mariner.mariner.tv.discovery.LocalTvOpenPerson
 import blue.mariner.mariner.tv.discovery.TvCreditUi
 import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvEpisodeUi
@@ -299,6 +301,66 @@ class TvDetailRemoteFocusTest {
             .assertIsDisplayed()
         assertEquals(0, backs)
         assertEquals(0, plays)
+    }
+
+    @Test
+    fun `remote traverses lazy cast and crew from a show and returns to the last season`() {
+        val base = showLoaded(seasonCount = 3)
+        val state = base.copy(
+            detail = base.detail.copy(
+                cast = List(30) { TvCreditUi("c$it", "Actor $it", "Role", personId = "p$it") }
+            )
+        )
+        val opened = mutableListOf<String>()
+        composeRule.setDetailShell(remote = true) {
+            CompositionLocalProvider(LocalTvOpenPerson provides { opened += it }) {
+                DetailTestScreen(state)
+            }
+        }
+        moveToCredit("Actor 0", Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionRight)
+        composeRule.onNodeWithText("Actor 1").assertIsFocused()
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(listOf("p1"), opened)
+        moveToCredit("Show Runner", Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(listOf("p1", "p2"), opened)
+        returnToFocus("Season 3", maxSteps = 25)
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w1280dp-h720dp", fontScale = 1.5f)
+    fun `rtl season credits follow reading direction and return to the episode`() {
+        val base = seasonLoaded(episodeCount = 2)
+        val state = base.copy(
+            detail = base.detail.copy(
+                cast = List(2) { TvCreditUi("c$it", "Actor $it", "Role", personId = "p$it") }
+            )
+        )
+        val opened = mutableListOf<String>()
+        composeRule.setDetailShell(remote = true, rtl = true) {
+            CompositionLocalProvider(LocalTvOpenPerson provides { opened += it }) {
+                DetailTestScreen(state)
+            }
+        }
+        moveToCredit("Actor 0", Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionLeft)
+        composeRule.onNodeWithText("Actor 1").assertIsFocused()
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(listOf("p1"), opened)
+        returnToFocus("Episode 2", maxSteps = 8)
+    }
+
+    private fun moveToCredit(name: String, key: Key) {
+        val match = composeRule.onAllNodes(isFocused() and hasText(name))
+        repeat(24) {
+            if (match.fetchSemanticsNodes().isNotEmpty()) {
+                assertFocusedInsideSafe(name)
+                return
+            }
+            composeRule.pressFocused(key)
+        }
+        composeRule.onNodeWithText(name).assertIsFocused()
     }
 
     @Test

@@ -22,10 +22,14 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.tv.browse.TvBrowseUiState
+import blue.mariner.mariner.tv.browse.TvEntriesState
 import blue.mariner.mariner.tv.browse.TvLibrariesState
 import blue.mariner.mariner.tv.browse.TvLibraryUi
+import blue.mariner.mariner.tv.discovery.LocalTvOpenPerson
 import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
+import blue.mariner.mariner.tv.discovery.TvPersonDetailScreen
+import blue.mariner.mariner.tv.discovery.TvPersonDetailState
 import blue.mariner.mariner.tv.discovery.TvPersonUi
 import blue.mariner.mariner.tv.discovery.TvSearchResultState
 import blue.mariner.mariner.tv.discovery.TvSearchUiState
@@ -171,6 +175,51 @@ class TvDiscoveryPreviewTest {
 
     @Test
     fun `search reaches people and returns to titles`() = search("search")
+
+    @Test
+    fun `search opens a person then filmography opens shows and restores the search match`() {
+        val requested = configureTvPreview("person-preview")
+        val people = List(7) { TvPersonUi("p$it", "Contributor $it", "Credits: 4") }
+        val result = TvSearchResultState.Success("Harbor", items = entries, people = people)
+        var selected by mutableStateOf<String?>(null)
+        val shows = mutableListOf<String>()
+        render(TvPrimaryDestination.Search) {
+            val holder = rememberSaveableStateHolder()
+            val person = people.find { it.id == selected }
+            if (person == null) {
+                holder.SaveableStateProvider("results") {
+                    CompositionLocalProvider(LocalTvOpenPerson provides { selected = it }) {
+                        SearchScreenFixture(TvSearchUiState(result.query, result))
+                    }
+                }
+            } else {
+                TvPersonDetailScreen(
+                    state = TvPersonDetailState.Loaded(
+                        person,
+                        TvEntriesState.Loaded(entries, 4L, 4L, false)
+                    ),
+                    onBack = { selected = null },
+                    onOpenItem = {},
+                    onOpenShow = { shows += it },
+                    onRetry = {},
+                    onLoadMore = {}
+                )
+            }
+        }
+        rule.pressFocused(Key.DirectionDown)
+        repeat(5) { rule.pressFocused(Key.DirectionRight) }
+        rule.onNodeWithText("Contributor 5").assertIsFocused()
+        rule.pressFocused(Key.DirectionCenter)
+        assertEquals("p5", selected)
+        rule.waitForArtwork(requested)
+        rule.onNodeWithText("Harbor Lights").assertIsFocused()
+        capture("person-filmography")
+        rule.pressFocused(Key.DirectionCenter)
+        assertEquals(listOf("harbor"), shows)
+        rule.pressFocused(Key.DirectionUp)
+        rule.pressFocused(Key.DirectionCenter)
+        rule.onNodeWithText("Contributor 5").assertIsDisplayed().assertIsFocused()
+    }
 
     @Test
     fun `returning to search restores the opened title after a reorder even with a suggestion`() {

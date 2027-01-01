@@ -228,6 +228,8 @@ class TvNavigationViewModel @Inject constructor(
         TvDestination.Account -> "account"
         is TvDestination.ItemDetail -> "item$FIELD_SEPARATOR${encodeField(destination.itemId)}"
         is TvDestination.ShowDetail -> "show$FIELD_SEPARATOR${encodeField(destination.showId)}"
+        is TvDestination.PersonDetail ->
+            "person$FIELD_SEPARATOR${encodeField(destination.personId)}"
         is TvDestination.SeasonDetail ->
             "season$FIELD_SEPARATOR${encodeField(destination.seasonId)}"
         is TvDestination.Playback -> listOf(
@@ -246,6 +248,7 @@ class TvNavigationViewModel @Inject constructor(
             "account" -> TvDestination.Account
             "item" -> parts.getOrNull(1)?.let { TvDestination.ItemDetail(decodeField(it)) }
             "show" -> parts.getOrNull(1)?.let { TvDestination.ShowDetail(decodeField(it)) }
+            "person" -> parts.getOrNull(1)?.let { TvDestination.PersonDetail(decodeField(it)) }
             "season" -> parts.getOrNull(1)?.let { TvDestination.SeasonDetail(decodeField(it)) }
             "playback" -> if (parts.size == 3) {
                 TvDestination.Playback(

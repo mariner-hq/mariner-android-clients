@@ -7,6 +7,15 @@ import java.util.concurrent.ConcurrentHashMap
  * multiple seasons, paged episodes, custom item ids and missing artwork.
  */
 internal class ShellDetailPayloads {
+    private val people = ConcurrentHashMap<String, String>()
+
+    fun publishPerson(id: String, person: String, credits: String) {
+        people["/api/v1/people/$id"] = person
+        people["/api/v1/people/$id/credits"] = credits
+    }
+
+    fun person(path: String): String? = people[path]
+
     private val itemBodies = ConcurrentHashMap<String, String>().apply {
         put(ShellWireFixtures.ITEM_ID, ShellWireFixtures.ITEM_DETAIL_JSON)
         put(ShellSeriesFixtures.EPISODE_ID, ShellSeriesFixtures.EPISODE_DETAIL_JSON)

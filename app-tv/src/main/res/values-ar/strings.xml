@@ -269,6 +269,7 @@
     <string name="tvSearch_loadMoreFailed">تعذر تحميل المزيد من النتائج. تحقق من الاتصال وحاول مرة أخرى.</string>
     <string name="tvSearch_loading">جارٍ البحث</string>
     <string name="tvSearch_loadingAccessibility">جارٍ البحث في المكتبة</string>
+    <string name="tvSearch_noCredits">لا توجد اعتمادات ظاهرة لهذا الشخص.</string>
     <string name="tvSearch_noResultsMessage">لم يتطابق شيء مع \"%1$s\". جرّب بحثًا مختلفًا.</string>
     <string name="tvSearch_noResultsTitle">لا توجد نتائج</string>
     <string name="tvSearch_people">الأشخاص</string>

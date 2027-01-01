@@ -30,6 +30,30 @@ class TvDestinationOwnerTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `title revisited from filmography owns separate state and restores through Back`() {
+        val handle = SavedStateHandle()
+        val session = FakeTvSessionGateway()
+        val navigation = TvNavigationViewModel(session, handle)
+        val title = TvDestination.ShowDetail("series")
+        val person = TvDestination.PersonDetail("person 1")
+        navigation.navigate(title)
+        val original = navigation.uiState.value.currentScopeKey
+        navigation.navigate(person)
+        navigation.navigate(title)
+        val repeat = navigation.uiState.value.currentScopeKey
+        assertNotEquals(original, repeat)
+        val restored = TvNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertEquals(repeat, restored.uiState.value.currentScopeKey)
+        restored.back()
+        assertEquals(person, restored.uiState.value.current)
+        restored.back()
+        assertEquals(original, restored.uiState.value.currentScopeKey)
+    }
+
+    @Test
     fun `only changed rail stacks are encoded and all four restore after login reset`() {
         val handle = SavedStateHandle()
         val session = FakeTvSessionGateway()

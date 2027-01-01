@@ -62,6 +62,7 @@ fun TvShowDetailScreen(
         loadedDetail?.seasons?.map { it.id }.orEmpty()
     }
     val listState = rememberLazyListState()
+    val credits = rememberCreditFocus(listState, readingFocus)
     val paging = remember(listState) { TvDetailPaging(listState) }
     val listFocus = remember(listState) { TvDetailListFocus(listState) }
     var focusedSeasonId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -97,7 +98,7 @@ fun TvShowDetailScreen(
         }
     }
     LaunchedEffect(loadedDetail?.id, seasonIds) {
-        if (loadedDetail == null) return@LaunchedEffect
+        if (loadedDetail == null || credits.restoring) return@LaunchedEffect
         val target = focusedSeasonId?.takeIf { it in seasonIds } ?: seasonIds.firstOrNull()
         if (target != null) {
             focusedSeasonId = target
@@ -136,6 +137,7 @@ fun TvShowDetailScreen(
     }
     DisposableEffect(navigationScope?.state, loadedDetail?.id) {
         val unregister = navigationScope?.state?.registerContentFocusEntry {
+            if (credits.restore()) return@registerContentFocusEntry true
             if (currentReadingFocused) {
                 readingFocus.requestFocus()
                 return@registerContentFocusEntry true
@@ -179,6 +181,17 @@ fun TvShowDetailScreen(
                 return@onPreviewKeyEvent true
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (credits.active) return@onPreviewKeyEvent credits.handle(event.key)
+            if (event.key == Key.DirectionDown &&
+                (
+                    readingFocused ||
+                        seasonIds.isEmpty() ||
+                        (!backFocused && focusedSeasonId == seasonIds.lastOrNull())
+                    ) &&
+                credits.enter()
+            ) {
+                return@onPreviewKeyEvent true
+            }
             val viewportHeightPx = listState.layoutInfo.viewportSize.height
             val minStepPx = with(density) { MarinerSpacing.minTouchTarget.roundToPx() }
             val page = tvDetailReadingPagePx(viewportHeightPx, minStepPx)
@@ -272,6 +285,7 @@ fun TvShowDetailScreen(
                 modifier = Modifier.fillMaxSize()
             )
             is TvShowDetailState.Loaded -> ShowDetailLoaded(
+                creditsFocus = credits,
                 detail = state.detail,
                 frame = frame,
                 listState = listState,

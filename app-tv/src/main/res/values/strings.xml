@@ -269,6 +269,7 @@
     <string name="tvSearch_loadMoreFailed">Could not load more results. Check the connection and try again.</string>
     <string name="tvSearch_loading">Searching</string>
     <string name="tvSearch_loadingAccessibility">Searching library</string>
+    <string name="tvSearch_noCredits">No visible credits are listed for this person.</string>
     <string name="tvSearch_noResultsMessage">Nothing matched \"%1$s\". Try a different search.</string>
     <string name="tvSearch_noResultsTitle">No results</string>
     <string name="tvSearch_people">People</string>

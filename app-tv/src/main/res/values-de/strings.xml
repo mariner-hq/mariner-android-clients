@@ -269,6 +269,7 @@
     <string name="tvSearch_loadMoreFailed">Weitere Ergebnisse konnten nicht geladen werden. Prüfe die Verbindung und versuche es erneut.</string>
     <string name="tvSearch_loading">Suche läuft</string>
     <string name="tvSearch_loadingAccessibility">Bibliothek wird durchsucht</string>
+    <string name="tvSearch_noCredits">Für diese Person sind keine sichtbaren Credits aufgeführt.</string>
     <string name="tvSearch_noResultsMessage">Nichts passt zu \"%1$s\". Versuche eine andere Suche.</string>
     <string name="tvSearch_noResultsTitle">Keine Ergebnisse</string>
     <string name="tvSearch_people">Personen</string>
