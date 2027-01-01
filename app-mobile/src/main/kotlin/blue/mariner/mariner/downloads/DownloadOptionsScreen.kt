@@ -176,20 +176,34 @@ private fun DownloadOptionsBody(
     pinSubmit: Boolean,
     modifier: Modifier
 ) {
+    val scroll = rememberScrollState()
     Column(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
+            .verticalScroll(scroll)
             .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.sm),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
+        val queued = state.queued
+        val existing = state.existing
+        if (state.submitError != null &&
+            !state.pendingPurge &&
+            queued == null &&
+            !state.existingLocked &&
+            options.available(options.mode, existing)
+        ) {
+            LaunchedEffect(state.submitError) { scroll.scrollTo(0) }
+            MarinerInlineError(
+                message = state.submitError,
+                retryText = stringResource(R.string.common_tryAgain),
+                onRetry = onSubmit
+            )
+        }
         Text(
             text = displayTitle,
             style = MaterialTheme.typography.headlineMedium,
             color = MarinerPalette.TextFoam,
             modifier = Modifier.semantics { heading() }
         )
-        val queued = state.queued
-        val existing = state.existing
         when {
             state.pendingPurge -> {
                 MarinerMessage(
@@ -331,14 +345,9 @@ private fun DownloadOptionsForm(
             }
         }
         if (!options.available(options.mode, state.existing)) return@Column
-        state.submitError?.let { message ->
-            MarinerInlineError(
-                message = message,
-                retryText = stringResource(R.string.common_tryAgain),
-                onRetry = onSubmit
-            )
+        if (!pinSubmit && state.submitError == null) {
+            DownloadSubmit(displayTitle, original, state.isSubmitting, onSubmit)
         }
-        if (!pinSubmit) DownloadSubmit(displayTitle, original, state.isSubmitting, onSubmit)
     }
 }
 

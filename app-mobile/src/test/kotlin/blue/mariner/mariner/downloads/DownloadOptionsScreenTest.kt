@@ -7,14 +7,17 @@ import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
@@ -246,12 +249,42 @@ internal class DownloadOptionsScreenTest : DownloadsScreenFixture() {
     }
 
     @Test
-    fun `submit error shows inline retry`() {
+    @Config(qualifiers = "en-w360dp-h512dp")
+    fun `submit failure at top immediately shows error and retry`() {
+        checkSubmitFailure()
+    }
+
+    @Test
+    @Config(qualifiers = "ar-rEG-ldrtl-w320dp-h512dp", fontScale = 2f)
+    fun `submit failure immediately shows error and retry with double size Arabic`() {
+        checkSubmitFailure(scrollToSubmit = true)
+    }
+
+    private fun checkSubmitFailure(scrollToSubmit: Boolean = false) {
         val message = context.getString(R.string.downloads_errorFailed)
-        showOptions(loaded().copy(submitError = message))
-        text(R.string.downloads_errorFailed).assertIsDisplayed()
-        text(R.string.common_tryAgain).performClick()
-        assertEquals(1, submits)
+        val state = mutableStateOf(loaded())
+        showOptions { state.value }
+        val submit = text(R.string.downloads_optionsSubmit)
+        if (scrollToSubmit) submit.performScrollTo()
+        submit.assertIsDisplayed().performTouchInput { click() }
+        composeRule.runOnIdle {
+            assertEquals(1, submits)
+            state.value = state.value.copy(isSubmitting = true)
+        }
+        text(R.string.downloads_optionsSubmit).assertIsNotEnabled()
+        composeRule.runOnIdle {
+            state.value = state.value.copy(isSubmitting = false, submitError = message)
+        }
+        val error = text(R.string.downloads_errorFailed).assertIsDisplayed().fetchSemanticsNode()
+        assertEquals(error.size.height.toFloat(), error.boundsInRoot.height, 1f)
+        assertEquals(LiveRegionMode.Polite, error.config[SemanticsProperties.LiveRegion])
+        val retry = text(R.string.common_tryAgain).assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+        val node = retry.fetchSemanticsNode()
+        assertEquals(node.size.height.toFloat(), node.boundsInRoot.height, 1f)
+        submit.assertDoesNotExist()
+        retry.performTouchInput { click() }
+        composeRule.runOnIdle { assertEquals(2, submits) }
     }
 
     @Test
