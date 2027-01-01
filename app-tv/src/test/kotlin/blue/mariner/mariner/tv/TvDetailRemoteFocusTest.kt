@@ -302,6 +302,20 @@ class TvDetailRemoteFocusTest {
     }
 
     @Test
+    fun `one reading page reverses to the last season without paging past earlier seasons`() {
+        val state = showLoaded(seasonCount = 10)
+        composeRule.setDetailShell(remote = true) { DetailTestScreen(state) }
+        repeat(9) { composeRule.pressFocused(Key.DirectionDown) }
+        composeRule.onNodeWithText("Season 10").assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        composeRule.onNodeWithContentDescription(context.getString(R.string.tvDetail_readingArea))
+            .assertIsFocused()
+        composeRule.pressFocused(Key.DirectionUp)
+        composeRule.onNodeWithText("Season 10").assertIsFocused().assertIsDisplayed()
+        assertFocusedInsideSafe("returned season")
+    }
+
+    @Test
     fun `show detail remote dpad traverses lower details and returns to last season`() {
         val state = showLoaded(seasonCount = 4, withArtwork = true)
         composeRule.setDetailShell(remote = true) {

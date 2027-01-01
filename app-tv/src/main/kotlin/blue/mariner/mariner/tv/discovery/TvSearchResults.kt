@@ -67,7 +67,13 @@ internal fun TvSearchResults(
     val itemFocus = remember { FocusRequester() }
     val shelf = rememberLazyListState()
     var focusedIndex by rememberSaveable { mutableIntStateOf(-1) }
-    val targetIndex = focusedIndex.takeIf { it in result.items.indices } ?: 0
+    var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    // Appending results keeps the fast index path. Back can restore a reordered shelf.
+    val targetIndex = when {
+        focusedKey == null -> 0
+        result.items.getOrNull(focusedIndex)?.dedupeKey == focusedKey -> focusedIndex
+        else -> result.items.indexOfFirst { it.dedupeKey == focusedKey }.coerceAtLeast(0)
+    }
     val loadMoreFocus = remember { FocusRequester() }
     var loadMoreRequested by remember { mutableStateOf(false) }
     val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
@@ -83,7 +89,8 @@ internal fun TvSearchResults(
         result.nextOffset
     ) {
         val firstResultFocus = when {
-            result.suggestion != null && focusedIndex !in result.items.indices -> suggestionFocus
+            result.suggestion != null && (focusedKey == null || result.items.isEmpty()) ->
+                suggestionFocus
             result.items.isNotEmpty() -> itemFocus
             else -> fallbackFocus
         }
@@ -143,7 +150,7 @@ internal fun TvSearchResults(
                     text = stringResource(R.string.tvSearch_suggestion, suggestion),
                     onClick = { onSuggestionClick(suggestion) },
                     modifier = Modifier.focusRequester(suggestionFocus)
-                        .onFocusChanged { if (it.isFocused) focusedIndex = -1 },
+                        .onFocusChanged { if (it.isFocused) focusedKey = null },
                     primary = false,
                     onClickLabel = stringResource(R.string.tvSearch_suggestionAction, suggestion)
                 )
@@ -172,7 +179,12 @@ internal fun TvSearchResults(
                             }
                         },
                         modifier = Modifier.width(width).then(target).tvRowFocus(index > 0)
-                            .onFocusChanged { if (it.isFocused) focusedIndex = index }
+                            .onFocusChanged {
+                                if (it.isFocused) {
+                                    focusedIndex = index
+                                    focusedKey = item.dedupeKey
+                                }
+                            }
                     )
                 }
             }

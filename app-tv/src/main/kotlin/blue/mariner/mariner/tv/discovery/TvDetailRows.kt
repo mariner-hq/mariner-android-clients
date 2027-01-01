@@ -27,6 +27,7 @@ import blue.mariner.mariner.core.design.MarinerRemoteImage
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvFocusableSurface
+import blue.mariner.mariner.tv.components.TvWideArtwork
 
 /** Focusable row for search destinations with optional artwork (preserved). */
 @Composable
@@ -214,6 +215,7 @@ internal fun TvDetailEpisodeRow(
             ) {
                 MarinerRemoteImage(
                     path = episode.artworkPath,
+                    contentScale = TvWideArtwork,
                     contentDescription = null,
                     rendition = rendition,
                     modifier = Modifier.fillMaxSize()

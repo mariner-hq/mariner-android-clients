@@ -13,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,6 +25,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.PortLightMark
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvHeroMediaColors
+import blue.mariner.mariner.tv.components.TvWideArtwork
 
 /** Reuse the shelf rendition. A remote move must never issue a backdrop request. */
 @Composable
@@ -38,7 +38,12 @@ internal fun TvHomeStageArt(card: TvHomeCardUi, viewportWidth: Dp, revision: Int
             Image(
                 bitmap = image,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
+                alignment = if (image.height > image.width) {
+                    Alignment.CenterEnd
+                } else {
+                    Alignment.Center
+                },
+                contentScale = TvWideArtwork,
                 modifier = Modifier.fillMaxSize()
             )
         } else {

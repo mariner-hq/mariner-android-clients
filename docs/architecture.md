@@ -1211,17 +1211,24 @@ already laid out, scrolling only for offscreen targets, waiting for async
 season/episode loading, and falling back deterministically to the first
 available row when a saved target is missing. Show and season detail also
 enter the reading area from their last choice to page lower metadata and
-credits and restore the last focused season or episode on the way back. Season and episode artwork,
+credits. Up retraces the distance actually paged and restores the last focused
+season or episode without passing earlier choices. Season rows with no artwork
+reuse the show's art. A poster-only detail hero fits the poster beside the
+copy. Wide Browse, Search and episode cards fit portrait images by decoded
+dimensions. Search remembers the title's kind and ID across Back and uses the
+saved index when the shelf order is unchanged. Season and episode artwork,
 cast/crew headshots and detail hero images are requested only for composed rows
 and cached by the scoped bounded image loader, with no new server endpoints,
 DTOs or actions. `TvDetailListFocus` waits for the requested lazy row to attach rather than
 restarting restoration as unrelated rows enter the viewport. The shared
 `TvDetailList` keeps item, show and season cast and crew headings grouped with their
-first credit and measured against the rest viewport so each section stays
+first row and measured against the rest viewport so each section stays
 whole inside the 5% safe frame together with its first credit or moves
 entirely below the fold instead of showing a clipped heading at rest, while
 the inline synopsis remains unlabelled and lower reading paging and
-accessibility stay intact.
+accessibility stay intact. Credits group distinct roles by valid person ID
+within each section in billing order. The lazy list lays out one to four
+credits per row according to width and font scale. Credits remain read-only.
 Lower-shelf landings use one measured inter-shelf spacing of at least the
 viewport's top safe inset for layout and scroll offset alike, so the heading
 lands at the top safe edge with the shelf item starting at or above the

@@ -128,6 +128,7 @@ internal fun TvMediaCard(
                     path = artworkPath,
                     contentDescription = artworkDescription,
                     rendition = MarinerImageRendition.Card,
+                    contentScale = TvWideArtwork,
                     modifier = Modifier.fillMaxSize()
                 )
                 if (clampedProgress != null) {

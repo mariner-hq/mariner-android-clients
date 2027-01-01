@@ -138,7 +138,7 @@ internal object TvHomePreviewArt {
     fun png(path: String): ByteArray {
         val scene = scenes.firstOrNull { path.contains(it.key, ignoreCase = true) }
             ?: scenes[(path.hashCode() and Int.MAX_VALUE) % scenes.size]
-        val width = 960
+        val width = if (path.contains("portrait")) 360 else 960
         val height = 540
         val random = Random(scene.key.hashCode().toLong() * 17L + path.length)
         val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)

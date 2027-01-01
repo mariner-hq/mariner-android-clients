@@ -105,8 +105,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.validCast().map(::castCredit),
-            crew = detail.crew.validCrew().map(::crewCredit),
+            cast = detail.cast.credits(CastMember::personId, ::castCredit),
+            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
             missing = detail.missingSince != null,
             episodeNumber = detail.episodeNumber,
             posterPath = detail.posterUrl.path(),
@@ -130,12 +130,22 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.validCast().map(::castCredit),
-            crew = detail.crew.validCrew().map(::crewCredit),
+            cast = detail.cast.credits(CastMember::personId, ::castCredit),
+            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
             seasons = detail.seasons
                 .filter { TvServerIds.isValid(it.id) && it.showId == detail.show.id }
                 .sortedBy { it.seasonNumber }
-                .map(::season),
+                .map { season ->
+                    val row = season(season)
+                    if (row.artworkPath != null) {
+                        row
+                    } else {
+                        row.copy(
+                            posterPath = detail.show.posterUrl.path(),
+                            backdropPath = detail.show.backdropUrl.path()
+                        )
+                    }
+                },
             posterPath = detail.show.posterUrl.path(),
             backdropPath = detail.show.backdropUrl.path()
         )
@@ -158,8 +168,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 detail.season.year?.let { add(it.toString()) }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.validCast().map(::castCredit),
-            crew = detail.crew.validCrew().map(::crewCredit),
+            cast = detail.cast.credits(CastMember::personId, ::castCredit),
+            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
             posterPath = detail.season.posterUrl.path(),
             backdropPath = detail.season.backdropUrl.path()
         )
@@ -296,11 +306,30 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         val isCustomName: Boolean
     )
 
-    private fun List<CastMember>.validCast(): List<CastMember> =
-        filter { TvServerIds.isValid(it.id) }
-
-    private fun List<CrewMember>.validCrew(): List<CrewMember> =
-        filter { TvServerIds.isValid(it.id) }
+    /** Preserve billing order and keep unidentified contributors separate, even for namesakes. */
+    private fun <T> List<T>.credits(
+        personId: (T) -> String,
+        credit: (T) -> TvCreditUi
+    ): List<TvCreditUi> {
+        val groups = linkedMapOf<String, MutableList<TvCreditUi>>()
+        forEachIndexed { index, member ->
+            val row = credit(member)
+            if (!TvServerIds.isValid(row.id)) return@forEachIndexed
+            val person = personId(member)
+            val key = if (TvServerIds.isValid(person)) "person:$person" else "row:$index"
+            groups.getOrPut(key) { mutableListOf() }.add(row)
+        }
+        val separator = context.getString(R.string.tvCommon_listSeparator)
+        return groups.values.map { rows ->
+            val first = rows.first()
+            if (rows.size == 1) return@map first
+            val roles = rows.mapNotNull { it.role }.distinct()
+            first.copy(
+                role = roles.takeIf { it.isNotEmpty() }?.joinToString(separator),
+                headshotPath = rows.firstNotNullOfOrNull { it.headshotPath }
+            )
+        }
+    }
 
     private fun castCredit(member: CastMember): TvCreditUi = TvCreditUi(
         id = member.id,

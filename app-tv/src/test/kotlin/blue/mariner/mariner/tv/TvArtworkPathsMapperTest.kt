@@ -46,6 +46,49 @@ class TvArtworkPathsMapperTest {
     }
 
     @Test
+    fun `credits preserve billing order combine distinct roles and reuse later portraits`() {
+        val first = CastMember("a", "actor", "Lee", "Pilot")
+        val detail = mapper.itemDetail(
+            sampleTvItemDetail().copy(
+                cast = listOf(
+                    first,
+                    CastMember("b", "other", "Lee", "Guard"),
+                    first.copy(id = "c", characterName = " Captain ", headshotUrl = " /lee "),
+                    first.copy(id = "d"),
+                    first.copy(id = "e", personId = ""),
+                    first.copy(id = "f", personId = ""),
+                    first.copy(id = "../unsafe", characterName = "Removed")
+                ),
+                crew = listOf(
+                    CrewMember("g", "actor", "Lee", "Writer"),
+                    CrewMember("h", "actor", "Lee", "Director")
+                )
+            )
+        )
+        val separator = context.getString(R.string.tvCommon_listSeparator)
+        assertEquals(listOf("a", "b", "e", "f"), detail.cast.map { it.id })
+        assertEquals("Pilot${separator}Captain", detail.cast.first().role)
+        assertEquals("/lee", detail.cast.first().headshotPath)
+        assertEquals("Writer${separator}Director", detail.crew.single().role)
+    }
+
+    @Test
+    fun `season rows borrow show art only when both season images are absent`() {
+        val sample = sampleTvShowDetail()
+        val season = Season(id = "one", showId = sample.show.id, seasonNumber = 1)
+        val rows = mapper.showDetail(
+            sample.copy(
+                show = sample.show.copy(posterUrl = " /series ", backdropUrl = "/wide"),
+                seasons = listOf(
+                    season,
+                    season.copy(id = "two", seasonNumber = 2, backdropUrl = "/second")
+                )
+            )
+        ).seasons
+        assertEquals(listOf("/series", "/second"), rows.map { it.artworkPath })
+    }
+
+    @Test
     fun `home cards carry trimmed verified poster and backdrop paths`() {
         val content = TvHomeMapper(context, mapper).map(
             HomeResponse(
