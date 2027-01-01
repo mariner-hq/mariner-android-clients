@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,7 +79,15 @@ internal fun TvDetailHeroStage(
                 path = heroPath,
                 contentDescription = null,
                 rendition = MarinerImageRendition.Backdrop,
-                modifier = Modifier.matchParentSize()
+                contentScale = if (cleanBackdrop == null) ContentScale.Fit else ContentScale.Crop,
+                modifier = if (cleanBackdrop == null) {
+                    Modifier.align(Alignment.CenterEnd)
+                        .padding(end = frame.contentOffset)
+                        .width(frame.contentWidth - frame.heroCopyWidth)
+                        .height(artMinHeight)
+                } else {
+                    Modifier.matchParentSize()
+                }
             )
         } else {
             Box(

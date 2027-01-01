@@ -977,6 +977,9 @@ that crosses the cap.
   fixtures. `MarinerTypographyTest` locks the TV `MarinerTvTypography` and
   `MarinerTvSpacing` compact/large-text/standard tiers, minimum action heights
   and semantic scale.
+- TV previews cover poster-only heroes and multi-column credits, with tests
+  for repeated roles, missing season art, reversing one page to the last
+  season and Search focus after returning to reordered results.
 - TV detail tests cover item, show and season mapping of hero metadata, season
   overviews, localized season numbers preserved for custom-named seasons across
   show lists and season detail with and without year, without duplicate labels

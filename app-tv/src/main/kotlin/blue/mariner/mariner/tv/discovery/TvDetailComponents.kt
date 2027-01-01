@@ -63,6 +63,7 @@ internal fun TvDetailScreenFrame(
     onBack: () -> Unit,
     backFocus: FocusRequester,
     onBackFocusChanged: (Boolean) -> Unit,
+    readingFocused: Boolean,
     modifier: Modifier = Modifier,
     content: @Composable (TvDetailFrameMetrics) -> Unit
 ) {
@@ -89,11 +90,19 @@ internal fun TvDetailScreenFrame(
                 .height(frame.topChromeHeight + MarinerSpacing.xs)
                 .background(
                     Brush.verticalGradient(
-                        colors = listOf(
-                            media.scrim.copy(alpha = 0.74f),
-                            media.scrim.copy(alpha = 0.36f),
-                            Color.Transparent
-                        )
+                        colorStops = if (readingFocused) {
+                            arrayOf(
+                                0f to media.scrim,
+                                0.85f to media.scrim,
+                                1f to Color.Transparent
+                            )
+                        } else {
+                            arrayOf(
+                                0f to media.scrim.copy(alpha = 0.74f),
+                                0.5f to media.scrim.copy(alpha = 0.36f),
+                                1f to Color.Transparent
+                            )
+                        }
                     )
                 )
         )
@@ -349,7 +358,8 @@ internal fun TvDetailBackButton(
     TvFocusableSurface(
         onClick = onClick,
         modifier = modifier,
-        containerColor = Color.Transparent,
+        // The pinned label can otherwise overlap scrolling metadata or credits.
+        containerColor = media.scrim,
         shape = RoundedCornerShape(percent = 50),
         idleBorder = null
     ) {

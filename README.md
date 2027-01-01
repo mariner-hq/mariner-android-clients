@@ -22,7 +22,7 @@ Start a film on your TV, pick it up on your phone or save a few episodes for the
 - **Search on mobile.** Open Genres, People or Collections before typing. Press Back to retrace your steps without losing your place in Library.
 - **Playback.** Stream directly or let the server adapt the video to your connection. Jump ten seconds in either direction and resume from your last position.
 - **Phone and tablet.** Download for offline viewing, organize collections, build smart playlists and watch together with synchronized playback, chat and reactions.
-- **TV.** Browse with the remote, move sideways through a shelf and press Back to return to the title you were exploring.
+- **TV.** Browse with the remote, move sideways through a shelf and press Back to return to the title you were exploring. In details, press Down past the last season or episode to read cast and crew, then Up to return to your selection.
 
 ## Getting started
 

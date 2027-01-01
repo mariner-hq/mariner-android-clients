@@ -87,12 +87,12 @@ internal fun tvDetailSectionGroupTopAdjustmentPx(
 internal fun TvDetailSectionGroup(
     sectionKey: String,
     header: String,
-    firstCredit: TvCreditUi,
     frame: TvDetailFrameMetrics,
     placement: TvDetailSectionPlacement,
     listState: LazyListState,
     viewportHeightPx: Float,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    firstRow: @Composable () -> Unit
 ) {
     val extraPx = placement.topExtraPx(sectionKey)
     val density = LocalDensity.current
@@ -115,7 +115,7 @@ internal fun TvDetailSectionGroup(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(frame.layout.rowGap)) {
             TvDetailSectionHeader(title = header, metrics = frame.layout)
-            TvDetailCreditRow(credit = firstCredit, metrics = frame.layout)
+            firstRow()
         }
     }
 }

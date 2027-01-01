@@ -173,12 +173,14 @@ class TvDiscoveryPreviewTest {
     fun `search reaches people and returns to titles`() = search("search")
 
     @Test
-    fun `returning to search restores the opened title even with a suggestion`() {
+    fun `returning to search restores the opened title after a reorder even with a suggestion`() {
         var showingResults by mutableStateOf(true)
-        val result = TvSearchResultState.Success(
-            query = "Harbr",
-            items = entries,
-            suggestion = "Harbor"
+        var result by mutableStateOf(
+            TvSearchResultState.Success(
+                query = "Harbr",
+                items = entries,
+                suggestion = "Harbor"
+            )
         )
         render(TvPrimaryDestination.Search) {
             val holder = rememberSaveableStateHolder()
@@ -198,7 +200,10 @@ class TvDiscoveryPreviewTest {
         rule.onNodeWithText("Silent City").assertIsFocused()
         rule.pressFocused(Key.DirectionCenter)
         rule.onNodeWithText("Silent City").assertDoesNotExist()
-        rule.runOnIdle { showingResults = true }
+        rule.runOnIdle {
+            result = result.copy(items = entries.reversed())
+            showingResults = true
+        }
         rule.onNodeWithText("Silent City").assertIsFocused()
     }
 

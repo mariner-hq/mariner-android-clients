@@ -71,6 +71,7 @@ fun TvSeasonDetailScreen(
         loadedState?.episodes?.map { it.id }.orEmpty()
     }
     val listState = rememberLazyListState()
+    val paging = remember(listState) { TvDetailPaging(listState) }
     val listFocus = remember(listState) { TvDetailListFocus(listState) }
     var focusedTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var savedVisibleIndex by rememberSaveable { mutableIntStateOf(0) }
@@ -293,20 +294,11 @@ fun TvSeasonDetailScreen(
             if (readingFocused) {
                 return@onPreviewKeyEvent when (event.key) {
                     Key.DirectionDown -> {
-                        if (listState.canScrollForward) {
-                            listState.dispatchRawDelta(page)
-                        }
+                        paging.down(page)
                         true
                     }
                     Key.DirectionUp -> {
-                        if (listState.canScrollBackward) {
-                            val consumed = listState.dispatchRawDelta(-page)
-                            if (consumed > -page || !listState.canScrollBackward) {
-                                restoreTargetFocus()
-                            }
-                        } else {
-                            restoreTargetFocus()
-                        }
+                        paging.up(page, ::restoreTargetFocus)
                         true
                     }
                     else -> false
@@ -332,16 +324,14 @@ fun TvSeasonDetailScreen(
                             requestFocusTarget(target)
                             true
                         } else if (listState.canScrollForward) {
-                            readingFocus.requestFocus()
-                            listState.dispatchRawDelta(page)
+                            paging.enter(readingFocus, page)
                             true
                         } else {
                             false
                         }
                     } else if (targets.isEmpty()) {
                         if (listState.canScrollForward) {
-                            readingFocus.requestFocus()
-                            listState.dispatchRawDelta(page)
+                            paging.enter(readingFocus, page)
                         }
                         true
                     } else {
@@ -356,8 +346,7 @@ fun TvSeasonDetailScreen(
                                 true
                             }
                             listState.canScrollForward -> {
-                                readingFocus.requestFocus()
-                                listState.dispatchRawDelta(page)
+                                paging.enter(readingFocus, page)
                                 true
                             }
                             else -> true
@@ -372,6 +361,7 @@ fun TvSeasonDetailScreen(
     }
 
     TvDetailScreenFrame(
+        readingFocused = readingFocused,
         screenTitle = screenTitle,
         onBack = onBack,
         backFocus = backFocus,

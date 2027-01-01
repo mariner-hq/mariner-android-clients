@@ -2,6 +2,7 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
@@ -245,6 +246,28 @@ class TvDetailPreviewTest {
         val requested = if (withArtwork) configureTvPreview("tv-detail-preview") else null
         composeRule.setDetailShell(rtl = rtl, content = content)
         if (requested != null) composeRule.waitForArtwork(requested)
+    }
+
+    @Test
+    fun `poster only detail preserves the artwork and pages to compact credits`() {
+        val state = TvItemDetailState.Loaded(
+            itemState().detail.copy(
+                posterPath = "/preview/portrait.png",
+                backdropPath = null,
+                metadata = emptyList()
+            )
+        )
+        val requests = configureTvPreview("tv-detail-poster")
+        composeRule.setDetailShell(remote = true) { DetailTestScreen(state) }
+        composeRule.waitForArtwork(requests)
+        capturePreview("tv_item_poster_only.png")
+        composeRule.pressFocused(Key.DirectionDown)
+        composeRule.onNodeWithText("Denis Villeneuve").assertIsDisplayed()
+        val first = composeRule.onNodeWithText("Amy Adams").getUnclippedBoundsInRoot()
+        val second = composeRule.onNodeWithText("Jeremy Renner").getUnclippedBoundsInRoot()
+        assertTrue(second.left > first.right && second.top == first.top)
+        capturePreview("tv_item_credits.png")
+        assertTrue(requests == listOf("/preview/portrait.png"))
     }
 
     @Test

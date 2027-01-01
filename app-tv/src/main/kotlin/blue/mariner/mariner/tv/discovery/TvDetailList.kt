@@ -4,7 +4,10 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -16,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 
 /** Keep the route-specific hero and actions ahead of a shared, lazy reading area. */
@@ -40,25 +44,29 @@ internal fun TvDetailList(
     val placement = remember(detailId) { TvDetailSectionPlacement() }
     val viewportHeightPx = with(density) { frame.viewportHeight.toPx() }
     val metrics = frame.layout
+    val minWidth = MarinerSpacing.minTouchTarget * 5 * density.fontScale.coerceAtLeast(1f)
+    val columns = ((frame.contentWidth + metrics.rowGap) / (minWidth + metrics.rowGap))
+        .toInt().coerceIn(1, 4)
     fun LazyListScope.credits(key: String, @StringRes label: Int, rows: List<TvCreditUi>) {
-        val first = rows.firstOrNull() ?: return
+        if (rows.isEmpty()) return
         item(key = "$key-group-$detailId") {
             TvDetailSectionGroup(
                 sectionKey = key,
                 header = stringResource(label),
-                firstCredit = first,
                 frame = frame,
                 placement = placement,
                 listState = listState,
                 viewportHeightPx = viewportHeightPx
-            )
+            ) {
+                CreditLine(rows, 0, columns, metrics)
+            }
         }
         items(
-            count = rows.size - 1,
-            key = { index -> "$key:${index + 1}:${rows[index + 1].id}" }
+            count = (rows.size - 1) / columns,
+            key = { index -> "$key:$index:${rows[(index + 1) * columns].id}" }
         ) { index ->
             TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                TvDetailCreditRow(credit = rows[index + 1], metrics = metrics)
+                CreditLine(rows, (index + 1) * columns, columns, metrics)
             }
         }
     }
@@ -100,6 +108,26 @@ internal fun TvDetailList(
             }
             credits("cast", R.string.tvDetail_cast, cast)
             credits("crew", R.string.tvDetail_crew, crew)
+        }
+    }
+}
+
+/** Keep all names reachable by vertical paging, including the final incomplete row. */
+@Composable
+private fun CreditLine(
+    credits: List<TvCreditUi>,
+    start: Int,
+    columns: Int,
+    metrics: TvDetailLayoutMetrics
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.rowGap)) {
+        repeat(columns) { column ->
+            val credit = credits.getOrNull(start + column)
+            if (credit == null) {
+                Spacer(Modifier.weight(1f))
+            } else {
+                TvDetailCreditRow(credit, metrics, Modifier.weight(1f))
+            }
         }
     }
 }

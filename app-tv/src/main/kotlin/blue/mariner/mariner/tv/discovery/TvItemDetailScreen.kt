@@ -157,6 +157,7 @@ fun TvItemDetailScreen(
     }
 
     TvDetailScreenFrame(
+        readingFocused = readingFocused,
         screenTitle = screenTitle,
         onBack = onBack,
         backFocus = backFocus,
