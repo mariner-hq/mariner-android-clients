@@ -447,6 +447,11 @@ that crosses the cap.
   891x411dp and 640x360dp compact landscape, missing art, long title and
   Arabic RTL at 200 percent on phone and tablet to
   `app-mobile/build/outputs/item-detail-previews`.
+  `DetailCreditsTest` checks person identity, lazy headshots, independent
+  cast and crew expansion, and scroll restoration after visiting a person.
+  Its compact phone and 200% Arabic tablet captures are under
+  `app-mobile/build/outputs/credit-previews`. Navigation tests restore a
+  person over an episode on Home, Search and Library and verify Back.
   Mobile show and season detail tests cover the redesigned series surfaces and
   preserved behavior: show detail keeps the Add to collection callback, sorted
   season selection, overview, genres, details, cast, crew, companies and

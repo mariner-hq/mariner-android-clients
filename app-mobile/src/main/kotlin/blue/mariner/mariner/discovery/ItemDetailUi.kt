@@ -1,6 +1,7 @@
 package blue.mariner.mariner.discovery
 
 import androidx.core.net.toUri
+import kotlin.uuid.Uuid
 
 /** One localized metadata label and value on a detail screen. */
 data class DetailMetadataUi(
@@ -15,8 +16,12 @@ data class CreditUi(
     val id: String,
     val name: String,
     val role: String?,
-    val headshotPath: String? = null
-)
+    val headshotPath: String? = null,
+    val personId: String? = null
+) {
+    // The server parses PersonId as a UUID. A credit's own id can refer to a different record.
+    val destinationId: String? = personId?.let { Uuid.parseOrNull(it)?.toString() }
+}
 
 /** Trailer metadata; HTTP(S) URLs may be opened when actionable. */
 data class TrailerUi(
@@ -54,7 +59,8 @@ data class ItemDetailUi(
     val canStartParty: Boolean = false,
     val favorited: Boolean = false,
     val posterPath: String? = null,
-    val backdropPath: String? = null
+    val backdropPath: String? = null,
+    val episodeLabel: String? = null
 )
 
 /** Item favorite mutation state; only updated on a confirmed server success. */

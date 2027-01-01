@@ -101,6 +101,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
         )
     }
 
+    /** A credit belongs to the title's stack, even outside the People directory. */
+    internal fun openCredit(personId: String, name: String) {
+        openInTab(uiState.value.selected, DiscoveryDestination.PersonDetail(personId, name))
+    }
+
     /** Switches to [tab] and opens [destination] on top of its retained stack. */
     fun openInTab(tab: PrimaryDestination, destination: DiscoveryDestination) {
         if (!checkSession()) return

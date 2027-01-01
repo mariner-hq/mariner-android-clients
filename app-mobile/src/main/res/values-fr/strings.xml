@@ -307,6 +307,8 @@
     <string name="detail_seasonTitle">Détails de la saison</string>
     <string name="detail_seasons">Saisons</string>
     <string name="detail_show">Série</string>
+    <string name="detail_showAllCredits">Tout afficher (%1$d)</string>
+    <string name="detail_showFewerCredits">Afficher moins</string>
     <string name="detail_showTitle">Détails de la série</string>
     <string name="detail_status">Statut</string>
     <string name="detail_trailerFallback">Bande-annonce</string>

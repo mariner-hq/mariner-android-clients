@@ -33,7 +33,8 @@ fun ItemDetailRoute(
     onSubtitles: ((String, String) -> Unit)? = null,
     onOpenParty: (String) -> Unit = {},
     onAddToCollection: ((String, String) -> Unit)? = null,
-    viewModel: ItemDetailViewModel = hiltViewModel()
+    viewModel: ItemDetailViewModel = hiltViewModel(),
+    onOpenPerson: ((String, String) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(itemId) { viewModel.load(itemId) }
@@ -45,6 +46,7 @@ fun ItemDetailRoute(
     }
     ItemDetailScreen(
         state = state,
+        onOpenPerson = onOpenPerson,
         onBack = onBack,
         onRetry = viewModel::retry,
         onPlay = onPlay,
@@ -69,7 +71,8 @@ fun ItemDetailScreen(
     onStartParty: ((String, String) -> Unit)? = null,
     onJoinParty: ((String, String) -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
-    onAddToCollection: ((String, String) -> Unit)? = null
+    onAddToCollection: ((String, String) -> Unit)? = null,
+    onOpenPerson: ((String, String) -> Unit)? = null
 ) {
     when (val contentState = state.state) {
         ItemDetailState.Loading -> DetailStateScaffold(
@@ -101,6 +104,7 @@ fun ItemDetailScreen(
             )
         }
         is ItemDetailState.Loaded -> ItemDetailLoaded(
+            onOpenPerson = onOpenPerson,
             detail = contentState.detail,
             party = state.party,
             favorite = state.favorite,
@@ -119,6 +123,7 @@ fun ItemDetailScreen(
 
 @Composable
 private fun ItemDetailLoaded(
+    onOpenPerson: ((String, String) -> Unit)?,
     detail: ItemDetailUi,
     party: ItemDetailPartyUi,
     favorite: ItemFavoriteUi,
@@ -171,69 +176,18 @@ private fun ItemDetailLoaded(
                     fontScale = fontScale
                 )
             }
-            detail.overview?.let { overview ->
-                item(key = "item-detail-overview") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailOverviewSection(
-                            title = stringResource(R.string.detail_overview),
-                            overview = overview,
-                            modifier = Modifier.testTag("item-detail-overview")
-                        )
-                    }
-                }
-            }
-            if (detail.genres.isNotEmpty()) {
-                item(key = "item-detail-genres") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailGenresSection(
-                            title = stringResource(R.string.detail_genres),
-                            genres = detail.genres
-                        )
-                    }
-                }
-            }
-            item(key = "item-detail-cast") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailCreditsSection(
-                        title = stringResource(R.string.detail_cast),
-                        credits = detail.cast
-                    )
-                }
-            }
-            item(key = "item-detail-crew") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailCreditsSection(
-                        title = stringResource(R.string.detail_crew),
-                        credits = detail.crew
-                    )
-                }
-            }
-            item(key = "item-detail-companies") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailTextListSection(
-                        title = stringResource(R.string.detail_companies),
-                        items = detail.companies
-                    )
-                }
-            }
-            item(key = "item-detail-trailers") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailTrailersSection(
-                        title = stringResource(R.string.detail_trailers),
-                        trailers = detail.trailers
-                    )
-                }
-            }
-            if (detail.metadata.isNotEmpty()) {
-                item(key = "item-detail-metadata") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailMetadataSection(
-                            title = stringResource(R.string.detail_details),
-                            rows = detail.metadata
-                        )
-                    }
-                }
-            }
+            detailSections(
+                prefix = "item-detail",
+                viewportWidth = viewportWidth,
+                overview = detail.overview,
+                genres = detail.genres,
+                cast = detail.cast,
+                crew = detail.crew,
+                companies = detail.companies,
+                trailers = detail.trailers,
+                metadata = detail.metadata,
+                onOpenPerson = onOpenPerson
+            )
         }
         DetailOverlayChrome(
             title = stringResource(R.string.detail_itemTitle),

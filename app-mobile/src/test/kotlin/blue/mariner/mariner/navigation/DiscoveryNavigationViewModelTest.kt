@@ -24,6 +24,31 @@ class DiscoveryNavigationViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `credit person restores on original tab and Back returns to the same entry`() {
+        val person = DiscoveryDestination.PersonDetail("12345678-1234-1234-1234-123456789abc", "Jo")
+        val tabs = listOf(
+            PrimaryDestination.Home,
+            PrimaryDestination.Search,
+            PrimaryDestination.Library
+        )
+        for (tab in tabs) {
+            val handle = SavedStateHandle()
+            val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+            if (tab != PrimaryDestination.Home) navigation.selectTab(tab)
+            navigation.navigate(DiscoveryDestination.ShowDetail("series"))
+            navigation.navigate(DiscoveryDestination.SeasonDetail("season"))
+            navigation.navigate(DiscoveryDestination.ItemDetail("episode"))
+            val origin = navigation.uiState.value
+            navigation.openCredit(person.personId, person.name)
+            val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), handle)
+            assertEquals(tab, restored.uiState.value.selected)
+            assertEquals(origin.backStack + person, restored.uiState.value.backStack)
+            assertTrue(restored.back())
+            assertEquals(origin, restored.uiState.value)
+        }
+    }
+
+    @Test
     fun `navigation rejects an old action before the login collector runs`() {
         val source = DiscoveryBreadthSessionFixture()
         val gateway = object : SessionGateway by source {

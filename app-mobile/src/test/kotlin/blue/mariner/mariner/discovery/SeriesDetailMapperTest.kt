@@ -18,6 +18,18 @@ class SeriesDetailMapperTest {
     private val mapper = DiscoveryContentMapper(context)
 
     @Test
+    fun `episode detail shows its number once even without a title`() {
+        val episode = sampleItemDetail().copy(episodeNumber = 3, title = "The Crossing")
+        val label = context.getString(R.string.detail_episodeNumber, 3)
+        assertEquals(label, mapper.itemDetail(episode).episodeLabel)
+        assertNull(mapper.itemDetail(episode.copy(title = label)).episodeLabel)
+        val unnamed = mapper.itemDetail(episode.copy(title = " "))
+        assertEquals(label, unnamed.title)
+        assertNull(unnamed.episodeLabel)
+        assertNull(mapper.itemDetail(sampleItemDetail()).episodeLabel)
+    }
+
+    @Test
     fun `show detail maps sorted seasons with overview artwork and ratings capability`() {
         val detail = mapper.showDetail(
             sampleShowDetail().copy(

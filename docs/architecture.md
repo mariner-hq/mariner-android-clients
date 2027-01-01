@@ -533,7 +533,10 @@ more states. Episode rows show a progress bar and localized percentage
 when the season page supplies watch progress, without a per-episode fetch.
 Season cards and episode rows sit directly below the hero so
 series selection stays visible on the first viewport where measured space
-allows, followed by overview, genres and metadata sections. Short landscape
+allows. The shared reading column follows with overview, genres, credits,
+trailers, production companies and an adaptive one- to three-column metadata
+panel. Episode details use the server episode number as an eyebrow or as the
+title when the episode has no name. Short landscape
 viewports at standard text switch to a deliberate compact detail layout that
 keeps the first season card or episode row with its title, artwork and 48dp
 target inside the safe initial viewport under system insets, while large text
@@ -554,6 +557,14 @@ rendition request, and missing artwork falls back to Port Light. Loading and
 error states keep the shared top bar scaffold, retry action and localized copy,
 and all detail view-model request fencing and duplicate-load suppression are
 unchanged.
+
+Cast and crew use independent horizontal lazy lists, initially limited to
+eight and six people respectively. Expanding moves to the first additional
+credit. Each visible card uses the supplied `headshot_url` with the shared
+Avatar rendition and initials fallback. Only a parseable `person_id` opens
+Person detail. The active tab owns the person page, so Back restores the
+title's saved list positions and disclosure state. Credit IDs can repeat
+across roles and are never substituted for person IDs.
 
 M3 Playback adds pure Android Media3 rules in `core:playback`: direct-vs-HLS
 planning from verified technical info/capabilities, progress-save throttling

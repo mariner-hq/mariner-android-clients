@@ -68,6 +68,7 @@ internal fun ItemDetailHero(
             identity = { sideBySide, stackedIdentity ->
                 DetailHeroIdentity(
                     title = displayTitle,
+                    eyebrow = detail.episodeLabel,
                     metadataLine = metadataLine.takeIf { it.isNotEmpty() },
                     posterPath = detail.posterPath,
                     backdropPath = detail.backdropPath,

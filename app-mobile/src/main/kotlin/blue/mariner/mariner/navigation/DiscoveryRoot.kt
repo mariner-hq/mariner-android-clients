@@ -165,6 +165,7 @@ fun DiscoveryRoot(
                 }
             )
             is DiscoveryDestination.ItemDetail -> ItemDetailRoute(
+                onOpenPerson = navigationViewModel::openCredit,
                 itemId = current.itemId,
                 onBack = { navigationViewModel.back() },
                 onPlay = { itemId, title ->
@@ -215,6 +216,7 @@ fun DiscoveryRoot(
                 )
             )
             is DiscoveryDestination.ShowDetail -> ShowDetailRoute(
+                onOpenPerson = navigationViewModel::openCredit,
                 showId = current.showId,
                 onBack = { navigationViewModel.back() },
                 onOpenSeason = { seasonId ->
@@ -233,6 +235,7 @@ fun DiscoveryRoot(
                 }
             )
             is DiscoveryDestination.SeasonDetail -> SeasonDetailRoute(
+                onOpenPerson = navigationViewModel::openCredit,
                 seasonId = current.seasonId,
                 onBack = { navigationViewModel.back() },
                 onOpenEpisode = { itemId ->

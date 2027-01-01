@@ -36,12 +36,14 @@ fun SeasonDetailRoute(
     seasonId: String,
     onBack: () -> Unit,
     onOpenEpisode: (String) -> Unit,
-    viewModel: SeasonDetailViewModel = hiltViewModel()
+    viewModel: SeasonDetailViewModel = hiltViewModel(),
+    onOpenPerson: ((String, String) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(seasonId) { viewModel.load(seasonId) }
     SeasonDetailScreen(
         state = state,
+        onOpenPerson = onOpenPerson,
         onBack = onBack,
         onRetry = viewModel::retry,
         onRetryEpisodes = viewModel::retryEpisodes,
@@ -58,7 +60,8 @@ fun SeasonDetailScreen(
     onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
     onOpenEpisode: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onOpenPerson: ((String, String) -> Unit)? = null
 ) {
     when (val contentState = state.state) {
         SeasonDetailState.Loading -> DetailStateScaffold(
@@ -90,6 +93,7 @@ fun SeasonDetailScreen(
             )
         }
         is SeasonDetailState.Loaded -> SeasonDetailLoaded(
+            onOpenPerson = onOpenPerson,
             content = contentState,
             onBack = onBack,
             onRetryEpisodes = onRetryEpisodes,
@@ -102,6 +106,7 @@ fun SeasonDetailScreen(
 
 @Composable
 private fun SeasonDetailLoaded(
+    onOpenPerson: ((String, String) -> Unit)?,
     content: SeasonDetailState.Loaded,
     onBack: () -> Unit,
     onRetryEpisodes: () -> Unit,
@@ -222,61 +227,17 @@ private fun SeasonDetailLoaded(
                     }
                 }
             }
-            detail.overview?.let { overview ->
-                item(key = "season-detail-overview") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailOverviewSection(
-                            title = stringResource(R.string.detail_overview),
-                            overview = overview,
-                            modifier = Modifier.testTag("season-detail-overview")
-                        )
-                    }
-                }
-            }
-            if (detail.genres.isNotEmpty()) {
-                item(key = "season-detail-genres") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailGenresSection(
-                            title = stringResource(R.string.detail_genres),
-                            genres = detail.genres
-                        )
-                    }
-                }
-            }
-            if (detail.metadata.isNotEmpty()) {
-                item(key = "season-detail-metadata") {
-                    DetailSectionContainer(viewportWidth = viewportWidth) {
-                        DetailMetadataSection(
-                            title = stringResource(R.string.detail_details),
-                            rows = detail.metadata
-                        )
-                    }
-                }
-            }
-            item(key = "season-detail-cast") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailCreditsSection(
-                        title = stringResource(R.string.detail_cast),
-                        credits = detail.cast
-                    )
-                }
-            }
-            item(key = "season-detail-crew") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailCreditsSection(
-                        title = stringResource(R.string.detail_crew),
-                        credits = detail.crew
-                    )
-                }
-            }
-            item(key = "season-detail-trailers") {
-                DetailSectionContainer(viewportWidth = viewportWidth) {
-                    DetailTrailersSection(
-                        title = stringResource(R.string.detail_trailers),
-                        trailers = detail.trailers
-                    )
-                }
-            }
+            detailSections(
+                prefix = "season-detail",
+                viewportWidth = viewportWidth,
+                overview = detail.overview,
+                genres = detail.genres,
+                cast = detail.cast,
+                crew = detail.crew,
+                trailers = detail.trailers,
+                metadata = detail.metadata,
+                onOpenPerson = onOpenPerson
+            )
         }
         DetailOverlayChrome(
             title = stringResource(R.string.detail_seasonTitle),

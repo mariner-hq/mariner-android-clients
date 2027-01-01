@@ -1,9 +1,9 @@
 package blue.mariner.mariner.discovery
 
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollToIndex
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.navigation.DiscoveryDestination
@@ -48,8 +48,8 @@ internal class ItemDetailPreviewTest :
         val requested = configureArtwork()
         setDetail(populatedDetail(), fontScale = 1f)
         waitForRequestedArtwork(requested)
-        composeRule.onNodeWithTag("item-detail-scroll")
-            .performScrollToNode(hasText("Amy Adams"))
+        composeRule.onNodeWithTag("item-detail-scroll").performScrollToIndex(1)
+        composeRule.onNodeWithText("Amy Adams").assertIsDisplayed()
         composeRule.waitForIdle()
         capturePreview("item_detail_phone_sections_normal.png", minDistinctColors = 4)
     }
@@ -60,7 +60,8 @@ internal class ItemDetailPreviewTest :
         val requested = configureArtwork()
         setDetail(
             populatedDetail(
-                title = "Episode 3: The Quiet Signal",
+                title = "The Quiet Signal",
+                episodeNumber = 3,
                 overview = "A signal from the outer rim pulls the crew toward an " +
                     "abandoned listening post.",
                 runtime = 52,
@@ -196,6 +197,7 @@ internal class ItemDetailPreviewTest :
 
     private fun populatedDetail(
         title: String = "Arrival",
+        episodeNumber: Long? = null,
         overview: String = "A linguist meets visitors and races to translate a message " +
             "before time runs out for both sides.",
         runtime: Long = 116,
@@ -208,6 +210,7 @@ internal class ItemDetailPreviewTest :
         val mapped = mapper.itemDetail(
             sampleItemDetail().copy(
                 title = title,
+                episodeNumber = episodeNumber,
                 overview = overview,
                 runtime = runtime,
                 contentRating = contentRating

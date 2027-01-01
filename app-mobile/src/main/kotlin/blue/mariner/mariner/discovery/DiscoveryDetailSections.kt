@@ -1,20 +1,27 @@
 package blue.mariner.mariner.discovery
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerListRow
@@ -22,9 +29,66 @@ import blue.mariner.mariner.core.design.MarinerLoading
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerMetadataRow
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSectionHeader
 import blue.mariner.mariner.core.design.MarinerSpacing
-import blue.mariner.mariner.people.PersonInitialsAvatar
+
+internal fun LazyListScope.detailSections(
+    prefix: String,
+    viewportWidth: Dp,
+    overview: String?,
+    genres: List<String>,
+    cast: List<CreditUi>,
+    crew: List<CreditUi>,
+    trailers: List<TrailerUi>,
+    metadata: List<DetailMetadataUi>,
+    onOpenPerson: ((String, String) -> Unit)?,
+    companies: List<String> = emptyList()
+) {
+    fun section(key: String, content: @Composable () -> Unit) {
+        item(key = "$prefix-$key") {
+            DetailSectionContainer(viewportWidth) { content() }
+        }
+    }
+
+    if (!overview.isNullOrBlank()) {
+        section("overview") {
+            DetailOverviewSection(
+                stringResource(R.string.detail_overview),
+                overview,
+                Modifier.testTag("$prefix-overview")
+            )
+        }
+    }
+    if (genres.isNotEmpty()) {
+        section("genres") { DetailGenresSection(stringResource(R.string.detail_genres), genres) }
+    }
+    if (cast.isNotEmpty()) {
+        section("cast") {
+            DetailCreditsSection(stringResource(R.string.detail_cast), cast, 8, onOpenPerson)
+        }
+    }
+    if (crew.isNotEmpty()) {
+        section("crew") {
+            DetailCreditsSection(stringResource(R.string.detail_crew), crew, 6, onOpenPerson)
+        }
+    }
+    if (trailers.isNotEmpty()) {
+        section("trailers") {
+            DetailTrailersSection(stringResource(R.string.detail_trailers), trailers)
+        }
+    }
+    if (companies.isNotEmpty()) {
+        section("companies") {
+            DetailTextListSection(stringResource(R.string.detail_companies), companies)
+        }
+    }
+    if (metadata.isNotEmpty()) {
+        section("metadata") {
+            DetailMetadataSection(stringResource(R.string.detail_details), metadata)
+        }
+    }
+}
 
 @Composable
 internal fun DetailLoadingState(
@@ -109,8 +173,27 @@ internal fun DetailMetadataSection(title: String, rows: List<DetailMetadataUi>) 
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         DetailSectionTitle(title)
-        visibleRows.forEach { row ->
-            MarinerMetadataRow(label = row.label, value = row.value)
+        BoxWithConstraints(
+            Modifier
+                .fillMaxWidth()
+                .background(
+                    MarinerPalette.SurfaceContainerHigh,
+                    RoundedCornerShape(MarinerRadius.medium)
+                )
+                .padding(MarinerSpacing.md)
+        ) {
+            val minWidth = MarinerSpacing.minTouchTarget * 3 * LocalDensity.current.fontScale
+            val columns = ((maxWidth + MarinerSpacing.md) / (minWidth + MarinerSpacing.md))
+                .toInt().coerceIn(1, 3)
+            Column(verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                visibleRows.chunked(columns).forEach { group ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)) {
+                        group.forEach { row ->
+                            MarinerMetadataRow(row.label, row.value, Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -142,30 +225,6 @@ internal fun DetailTextListSection(title: String, items: List<String>) {
         DetailSectionTitle(title)
         items.forEach { item ->
             MarinerListRow(title = item)
-        }
-    }
-}
-
-@Composable
-internal fun DetailCreditsSection(title: String, credits: List<CreditUi>) {
-    if (credits.isEmpty()) return
-    Column(
-        modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs)
-    ) {
-        DetailSectionTitle(title)
-        credits.forEach { credit ->
-            MarinerListRow(
-                title = credit.name,
-                subtitle = credit.role,
-                leadingContent = {
-                    PersonInitialsAvatar(
-                        initials = initialsFor(credit.name),
-                        headshotPath = credit.headshotPath,
-                        modifier = Modifier.size(MarinerSpacing.minTouchTarget)
-                    )
-                }
-            )
         }
     }
 }

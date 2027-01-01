@@ -307,6 +307,8 @@
     <string name="detail_seasonTitle">تفاصيل الموسم</string>
     <string name="detail_seasons">المواسم</string>
     <string name="detail_show">المسلسل</string>
+    <string name="detail_showAllCredits">عرض الكل (%1$d)</string>
+    <string name="detail_showFewerCredits">عرض أقل</string>
     <string name="detail_showTitle">تفاصيل المسلسل</string>
     <string name="detail_status">الحالة</string>
     <string name="detail_trailerFallback">إعلان</string>

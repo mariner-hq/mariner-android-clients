@@ -60,7 +60,11 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
 
     fun itemDetail(detail: ItemDetail, showRatingText: Boolean = true): ItemDetailUi = ItemDetailUi(
         id = detail.id,
-        title = detail.title.cleaned() ?: context.getString(R.string.detail_untitled),
+        title = detail.title.cleaned() ?: detail.episodeLabel()
+            ?: context.getString(R.string.detail_untitled),
+        episodeLabel = detail.title.cleaned()?.let { title ->
+            detail.episodeLabel()?.takeUnless { it == title }
+        },
         overview = detail.overview.cleaned(),
         hasArtwork = hasArtwork(detail.posterUrl, detail.backdropUrl),
         posterPath = detail.posterUrl.path(),
@@ -113,6 +117,11 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
         canStartParty = detail.missingSince == null && detail.albumId == null,
         favorited = detail.favorited
     )
+
+    private fun ItemDetail.episodeLabel(): String? = episodeNumber?.let {
+        context.getString(R.string.detail_episodeNumber, it)
+    }
+
     fun showDetail(detail: ShowDetail, showRatingText: Boolean = true): ShowDetailUi {
         val show = detail.show
         return ShowDetailUi(
@@ -278,6 +287,7 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
 
     private fun castCredit(member: CastMember): CreditUi = CreditUi(
         id = member.id,
+        personId = member.personId,
         name = member.name.cleaned() ?: context.getString(R.string.detail_unknownPerson),
         role = member.characterName.cleaned(),
         headshotPath = member.headshotUrl.path()
@@ -285,6 +295,7 @@ class DiscoveryContentMapper @Inject constructor(@ApplicationContext private val
 
     private fun crewCredit(member: CrewMember): CreditUi = CreditUi(
         id = member.id,
+        personId = member.personId,
         name = member.name.cleaned() ?: context.getString(R.string.detail_unknownPerson),
         role = member.job.cleaned(),
         headshotPath = member.headshotUrl.path()
