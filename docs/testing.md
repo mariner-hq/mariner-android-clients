@@ -429,7 +429,9 @@ that crosses the cap.
   favorite and party busy/errors stay localized and accessible, rating
   capability hiding applies to the hero metadata line, repeated loads for the
   same item issue no second request, and backdrop and poster each fetch once
-  (including a shared path pair). Item detail geometry tests cover 411x891dp
+  (including a shared path pair). A poster-only movie served by MockWebServer
+  exercises the scoped client and loader and checks pixels in both hero
+  regions with one image request. Item detail geometry tests cover 411x891dp
   and 320x568dp compact portrait bounds and 48dp actions, breathing backdrop
   height, balanced three-column action rows, 960x600dp wide tablet side-by-side
   identity and actions with a bounded reading column, 891x411dp compact

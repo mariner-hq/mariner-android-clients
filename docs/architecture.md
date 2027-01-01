@@ -511,8 +511,10 @@ full-bleed backdrop with a generous clear art window and localized theme scrim
 sits behind the poster, title heading, compact hero metadata, overview and
 actions; the backdrop height is derived from the measured viewport rather than
 a wide aspect ratio so phones, wide tablets and compact landscape keep the
-title, primary action and overview in the first viewport at standard text. The
-loaded screens replace the generic top bar with `MarinerOverlayBackButton`: an
+title, primary action and overview in the first viewport at standard text.
+When an item has only a poster, the stage and identity share that path and
+one Backdrop rendition.
+The loaded screens replace the generic top bar with `MarinerOverlayBackButton`: an
 inset-safe, scrimmed 48dp Back control over the artwork, plus a compact title
 chrome that appears only after scrolling while the LazyColumn moves details
 below. The reading column stays bounded to the shared 720dp max width, wide
