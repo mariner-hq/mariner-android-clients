@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.NativeSetting
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
@@ -494,6 +496,16 @@ class PlaybackPreferencesBehaviorTest {
                         it.extras.subtitles is PlaybackSubtitlesUi.Loaded
                 }
                 val selected = state.extras.selectedSubtitleId
+                if (preferred == "en" && audioLanguage == "eng") {
+                    engine.nativeOptions.value = listOf(
+                        NativeOption(NativeSetting.Audio, true, 2, "fr-CA")
+                    )
+                    viewModel.uiState.awaitState { it.extras.subtitleOverlayText == "Track en" }
+                    viewModel.selectSubtitle(null)
+                    engine.nativeOptions.value = emptyList()
+                    assertEquals(null, viewModel.uiState.value.extras.selectedSubtitleId)
+                    assertEquals(1, engine.prepares.size)
+                }
                 viewModel.close()
                 return selected
             }

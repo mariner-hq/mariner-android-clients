@@ -23,7 +23,8 @@
       "smartPlaylists",
       "account",
       "onboarding",
-      "preferences"
+      "preferences",
+      "nativePlayer"
     ],
     "app-tv": [
       "app",
@@ -38,7 +39,8 @@
       "tvDetail",
       "tvSearch",
       "tvAccount",
-      "tvPlayback"
+      "tvPlayback",
+      "nativePlayer"
     ]
   },
   "locales": [
@@ -1495,7 +1497,19 @@
           "seekForward": "Forward 10 seconds",
           "seekBarDescription": "Seek position, %1$s of %2$s",
           "fallbackNotice": "Direct playback failed. Continuing with adaptive streaming.",
-          "closePlayer": "Close player"
+          "closePlayer": "Close player",
+          "settingsTitle": "Player settings",
+          "subtitlesSection": "Subtitles",
+          "subtitlesOff": "Off",
+          "subtitlesSelected": "Selected"
+        },
+        "nativePlayer": {
+          "audio": "Audio",
+          "speed": "Playback speed",
+          "quality": "Maximum resolution",
+          "automatic": "Automatic",
+          "track": "Track %1$d",
+          "channels": "Channels: %1$d"
         }
       }
     },
@@ -2952,7 +2966,19 @@
           "seekForward": "تقدم 10 ثوانٍ",
           "seekBarDescription": "موضع البحث، %1$s من %2$s",
           "fallbackNotice": "فشل التشغيل المباشر. تتم المتابعة بالبث التكيفي.",
-          "closePlayer": "إغلاق المشغّل"
+          "closePlayer": "إغلاق المشغّل",
+          "settingsTitle": "إعدادات المشغّل",
+          "subtitlesSection": "الترجمة",
+          "subtitlesOff": "إيقاف",
+          "subtitlesSelected": "محدد"
+        },
+        "nativePlayer": {
+          "audio": "الصوت",
+          "speed": "سرعة التشغيل",
+          "quality": "أقصى دقة",
+          "automatic": "تلقائي",
+          "track": "المسار %1$d",
+          "channels": "القنوات: %1$d"
         }
       }
     },
@@ -4409,7 +4435,19 @@
           "seekForward": "10 Sekunden vor",
           "seekBarDescription": "Suchposition, %1$s von %2$s",
           "fallbackNotice": "Direkte Wiedergabe fehlgeschlagen. Wiedergabe wird mit adaptivem Streaming fortgesetzt.",
-          "closePlayer": "Player schließen"
+          "closePlayer": "Player schließen",
+          "settingsTitle": "Player-Einstellungen",
+          "subtitlesSection": "Untertitel",
+          "subtitlesOff": "Aus",
+          "subtitlesSelected": "Ausgewählt"
+        },
+        "nativePlayer": {
+          "audio": "Audio",
+          "speed": "Wiedergabegeschwindigkeit",
+          "quality": "Maximale Auflösung",
+          "automatic": "Automatisch",
+          "track": "Spur %1$d",
+          "channels": "Kanäle: %1$d"
         }
       }
     },
@@ -5866,7 +5904,19 @@
           "seekForward": "Avanzar 10 segundos",
           "seekBarDescription": "Posición de búsqueda, %1$s de %2$s",
           "fallbackNotice": "La reproducción directa falló. Se continúa con transmisión adaptativa.",
-          "closePlayer": "Cerrar reproductor"
+          "closePlayer": "Cerrar reproductor",
+          "settingsTitle": "Ajustes del reproductor",
+          "subtitlesSection": "Subtítulos",
+          "subtitlesOff": "Desactivados",
+          "subtitlesSelected": "Seleccionado"
+        },
+        "nativePlayer": {
+          "audio": "Audio",
+          "speed": "Velocidad de reproducción",
+          "quality": "Resolución máxima",
+          "automatic": "Automática",
+          "track": "Pista %1$d",
+          "channels": "Canales: %1$d"
         }
       }
     },
@@ -7323,7 +7373,19 @@
           "seekForward": "Avancer de 10 secondes",
           "seekBarDescription": "Position de lecture, %1$s sur %2$s",
           "fallbackNotice": "La lecture directe a échoué. La lecture continue en streaming adaptatif.",
-          "closePlayer": "Fermer le lecteur"
+          "closePlayer": "Fermer le lecteur",
+          "settingsTitle": "Paramètres du lecteur",
+          "subtitlesSection": "Sous-titres",
+          "subtitlesOff": "Désactivés",
+          "subtitlesSelected": "Sélectionné"
+        },
+        "nativePlayer": {
+          "audio": "Audio",
+          "speed": "Vitesse de lecture",
+          "quality": "Résolution maximale",
+          "automatic": "Automatique",
+          "track": "Piste %1$d",
+          "channels": "Canaux : %1$d"
         }
       }
     },
@@ -8780,7 +8842,19 @@
           "seekForward": "Avançar 10 segundos",
           "seekBarDescription": "Posição de busca, %1$s de %2$s",
           "fallbackNotice": "A reprodução direta falhou. Continuando com streaming adaptativo.",
-          "closePlayer": "Fechar player"
+          "closePlayer": "Fechar player",
+          "settingsTitle": "Configurações do player",
+          "subtitlesSection": "Legendas",
+          "subtitlesOff": "Desativadas",
+          "subtitlesSelected": "Selecionada"
+        },
+        "nativePlayer": {
+          "audio": "Áudio",
+          "speed": "Velocidade de reprodução",
+          "quality": "Resolução máxima",
+          "automatic": "Automática",
+          "track": "Faixa %1$d",
+          "channels": "Canais: %1$d"
         }
       }
     }

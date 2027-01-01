@@ -580,6 +580,12 @@
     <string name="login_title">Sign in</string>
     <string name="login_username">Username</string>
     <string name="login_usernamePlaceholder">Your username</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automatic</string>
+    <string name="nativePlayer_channels">Channels: %1$d</string>
+    <string name="nativePlayer_quality">Maximum resolution</string>
+    <string name="nativePlayer_speed">Playback speed</string>
+    <string name="nativePlayer_track">Track %1$d</string>
     <string name="navigation_library">Library</string>
     <string name="navigation_libraryEmptyMessage">Libraries on your server will appear here. Add a library in Mariner and refresh.</string>
     <string name="navigation_libraryEmptyTitle">No libraries yet</string>

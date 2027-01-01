@@ -600,6 +600,16 @@ server may reuse a session ID. `PlaybackSessionResources` keeps the session
 ID, client ID and cleanup operation together in an immutable `HlsReader`.
 Only the attached reader can release its preparation, so a late callback
 cannot detach a replacement with the same server ID.
+`NativePlaybackSettings` publishes the attached Media3 player's supported
+tracks, actual selections, speed and available resolution caps. Each action
+requires the current option instance and unchanged track snapshot. Audio and
+text overrides are independent and belong to that player. Speed and resolution
+limits survive player replacement until the next item. TV and mobile downloads
+use native text tracks; mobile streaming keeps its server subtitle controls.
+Automatic foreign-audio captions follow the selected audio language when
+known, falling back to probe metadata. Manual choices remain authoritative.
+These settings do not mint readers, seek, or change the progress session.
+
 `Media3PlayerEngine` in `core:playback` owns the player, surface, transport
 and timeline for both shells. Mobile adds local file playback, volume
 preferences and typed server error codes. TV uses HTTP status alone for
@@ -976,7 +986,7 @@ preference on return. Retry
 after seek/reanchor/runtime failure uses current absolute/saved position.
 Default volume applies to standard and party engines actively with clamping.
 Subtitle auto-selection matches Apple/Web inputs (mode, preferred language,
-prefer forced, probed audio language; no production device-locale fallback),
+prefer forced, selected or probed audio language; no production device-locale fallback),
 canonicalizes ISO 639-1/639-2 codes for foreign-audio/track matching, and
 preserves manual Off/track and forced-rendering behavior. Theme selector/
 runtime/theme boot, avatar picker and remote artwork/avatar/image transport

@@ -19,6 +19,12 @@
     <string name="builtinThemes_turtleName">Tortuga</string>
     <string name="builtinThemes_vaporwaveDescription">Rosa y cian fluorescentes sobre violeta oscuro.</string>
     <string name="builtinThemes_vaporwaveName">Neón</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automática</string>
+    <string name="nativePlayer_channels">Canales: %1$d</string>
+    <string name="nativePlayer_quality">Resolución máxima</string>
+    <string name="nativePlayer_speed">Velocidad de reproducción</string>
+    <string name="nativePlayer_track">Pista %1$d</string>
     <string name="tvAccount_adminBadge">ADMIN</string>
     <string name="tvAccount_administrator">Administrador</string>
     <string name="tvAccount_appearance">Apariencia</string>
@@ -246,6 +252,10 @@
     <string name="tvPlayback_seekBackward">Retroceder 10 segundos</string>
     <string name="tvPlayback_seekBarDescription">Posición de búsqueda, %1$s de %2$s</string>
     <string name="tvPlayback_seekForward">Avanzar 10 segundos</string>
+    <string name="tvPlayback_settingsTitle">Ajustes del reproductor</string>
+    <string name="tvPlayback_subtitlesOff">Desactivados</string>
+    <string name="tvPlayback_subtitlesSection">Subtítulos</string>
+    <string name="tvPlayback_subtitlesSelected">Seleccionado</string>
     <string name="tvPlayback_timeUnknown">Duración desconocida</string>
     <string name="tvPlayback_title">Reproducción</string>
     <string name="tvSearch_creditCount">Créditos: %1$d</string>

@@ -363,6 +363,7 @@ internal fun PlaybackScreenContent(
         }
         if (showSettings) {
             PlaybackSettingsSheet(
+                onNativeOption = callbacks.onNativeOption,
                 state = state,
                 subtitlesOnly = panel == PlayerPanel.Subtitles,
                 controlsEnabled = active,

@@ -43,6 +43,8 @@ import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerRadius
 import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.NativeSetting
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -55,7 +57,8 @@ internal fun PlaybackSettingsSheet(
     onReloadSubtitles: () -> Unit,
     onManageSubtitles: () -> Unit,
     onSeekChapter: (Int) -> Unit,
-    subtitlesOnly: Boolean = false
+    subtitlesOnly: Boolean = false,
+    onNativeOption: (NativeOption) -> Unit = {}
 ) {
     val extras = state.extras
     val itemTitle = state.title.trim().ifEmpty {
@@ -119,8 +122,14 @@ internal fun PlaybackSettingsSheet(
                 )
             }
             if (!subtitlesOnly && !extras.available) PlaybackModeDetails(state = state)
+            if (!subtitlesOnly && controlsEnabled) {
+                NativeOptions(state.nativeOptions, state.isLocal, onNativeOption)
+            }
+            val nativeCaptions = state.isLocal &&
+                controlsEnabled &&
+                state.nativeOptions.any { it.setting == NativeSetting.Captions }
             SubtitlesSection(
-                showHeading = !subtitlesOnly,
+                showHeading = !subtitlesOnly && !nativeCaptions,
                 extras = extras,
                 itemTitle = itemTitle,
                 controlsEnabled = controlsEnabled,
@@ -346,7 +355,7 @@ private fun SubtitleOptionRow(
 }
 
 @Composable
-private fun Modifier.trackStyle(active: Boolean): Modifier {
+internal fun Modifier.trackStyle(active: Boolean): Modifier {
     val highlight = if (active) {
         background(
             MarinerPalette.PortLight.copy(alpha = 0.14f),

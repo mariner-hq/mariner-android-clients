@@ -1,11 +1,13 @@
 package blue.mariner.mariner.tv
 
 import android.content.Context
+import androidx.activity.ComponentDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -18,11 +20,15 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.NativeSetting
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.tv.playback.TvPlaybackScreen
@@ -37,6 +43,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowDialog
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -46,6 +53,51 @@ class TvPlaybackScreenTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `player settings select native tracks and return focus without closing playback`() {
+        val audio = NativeOption(NativeSetting.Audio, false, 2, label = "Commentary")
+        val text = NativeOption(NativeSetting.Captions, false, 1, label = "English CC")
+        val changes = mutableListOf<NativeOption>()
+        composeRule.setContent {
+            MarinerTheme {
+                TvPlaybackScreen(
+                    state = TvPlaybackUiState(
+                        phase = TvPlaybackUiPhase.Ready,
+                        isPlaying = true,
+                        nativeOptions = listOf(audio, text)
+                    ),
+                    onClose = { error("Unexpected close") },
+                    onRetry = {},
+                    onReplay = {},
+                    onSeek = { error("Unexpected seek") },
+                    onTogglePlayPause = { error("Unexpected pause") },
+                    onNativeOption = { changes.add(it) }
+                )
+            }
+        }
+        val settings = composeRule.onNodeWithContentDescription(
+            context.getString(R.string.tvPlayback_settingsTitle)
+        )
+        composeRule.pressFocused(Key.DirectionUp)
+        settings.assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        val commentary = composeRule.onNodeWithText("Commentary", substring = true)
+        commentary.performKeyInput { pressKey(Key.DirectionDown) }
+        commentary.assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionDown)
+        }
+        composeRule.onNodeWithText("English CC", substring = true)
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        composeRule.runOnIdle { assertEquals(listOf(audio, text), changes) }
+        composeRule.onNodeWithText(
+            context.getString(R.string.tvPlayback_settingsTitle)
+        ).assertExists()
+        val dialog = checkNotNull(ShadowDialog.getLatestDialog() as? ComponentDialog)
+        composeRule.runOnUiThread { dialog.onBackPressedDispatcher.onBackPressed() }
+        composeRule.waitForIdle()
+        settings.assertIsFocused()
+    }
 
     @Composable
     private fun PlaybackScreen(

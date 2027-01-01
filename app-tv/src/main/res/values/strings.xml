@@ -19,6 +19,12 @@
     <string name="builtinThemes_turtleName">Turtle</string>
     <string name="builtinThemes_vaporwaveDescription">Neon pink and cyan on deep violet.</string>
     <string name="builtinThemes_vaporwaveName">Vaporwave</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automatic</string>
+    <string name="nativePlayer_channels">Channels: %1$d</string>
+    <string name="nativePlayer_quality">Maximum resolution</string>
+    <string name="nativePlayer_speed">Playback speed</string>
+    <string name="nativePlayer_track">Track %1$d</string>
     <string name="tvAccount_adminBadge">ADMIN</string>
     <string name="tvAccount_administrator">Administrator</string>
     <string name="tvAccount_appearance">Appearance</string>
@@ -246,6 +252,10 @@
     <string name="tvPlayback_seekBackward">Back 10 seconds</string>
     <string name="tvPlayback_seekBarDescription">Seek position, %1$s of %2$s</string>
     <string name="tvPlayback_seekForward">Forward 10 seconds</string>
+    <string name="tvPlayback_settingsTitle">Player settings</string>
+    <string name="tvPlayback_subtitlesOff">Off</string>
+    <string name="tvPlayback_subtitlesSection">Subtitles</string>
+    <string name="tvPlayback_subtitlesSelected">Selected</string>
     <string name="tvPlayback_timeUnknown">Unknown duration</string>
     <string name="tvPlayback_title">Playback</string>
     <string name="tvSearch_creditCount">Credits: %1$d</string>

@@ -102,6 +102,7 @@ internal class TvPlaybackSessionController(
             return
         }
         progressSync.reset(itemId, observedAccount)
+        engine.nativeSettings?.resetForItem()
         currentItemId = itemId
         currentTitle = title
         chosenStartPositionMs = null
@@ -144,7 +145,7 @@ internal class TvPlaybackSessionController(
         }
         if (currentMode == PlaybackMode.Hls) {
             val engineTarget = (target - hlsBaseOffsetMs).coerceAtLeast(0L)
-            val reanchor = target < hlsBaseOffsetMs || isBeyondSeekWindow(engineTarget)
+            val reanchor = target < hlsBaseOffsetMs || engine.isBeyondSeekWindow(engineTarget)
             if (reanchor) {
                 val currentPlan = plan ?: return
                 requestProgressSave(scope, PlaybackProgressTrigger.Seek, target)
@@ -488,11 +489,6 @@ internal class TvPlaybackSessionController(
             if (engineDuration > 0L) engineDuration else knownDurationMs
         }
         PlaybackMode.Hls, null -> knownDurationMs
-    }
-
-    private fun isBeyondSeekWindow(engineTargetMs: Long): Boolean {
-        val seekableEnd = engine.seekableEndMs() ?: engine.durationMs().takeIf { it > 0L }
-        return seekableEnd != null && engineTargetMs > seekableEnd
     }
 
     private fun isCurrentAccount(account: SessionSignOutFence?): Boolean =

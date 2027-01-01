@@ -29,6 +29,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.playbackMediaColors
+import blue.mariner.mariner.core.playback.NativeOption
 
 @Composable
 fun TvPlaybackRoute(
@@ -38,6 +39,8 @@ fun TvPlaybackRoute(
     viewModel: TvPlaybackViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings = viewModel.playbackEngine.nativeSettings
+    val options = settings?.options?.collectAsStateWithLifecycle()?.value.orEmpty()
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
     val handleClose: () -> Unit = {
         viewModel.close()
@@ -45,7 +48,8 @@ fun TvPlaybackRoute(
     }
     BackHandler(onBack = handleClose)
     TvPlaybackScreen(
-        state = state,
+        state = state.copy(nativeOptions = options),
+        onNativeOption = { settings?.select(it) },
         onClose = handleClose,
         onRetry = viewModel::retry,
         onReplay = viewModel::replay,
@@ -66,6 +70,7 @@ fun TvPlaybackScreen(
     onTogglePlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onNativeOption: (NativeOption) -> Unit = {},
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
 ) {
     val context = LocalContext.current
@@ -98,6 +103,7 @@ fun TvPlaybackScreen(
         onTogglePlayPause = onTogglePlayPause,
         onSeek = onSeek,
         controls = controls,
+        onNativeOption = onNativeOption,
         touchExplorationEnabled = touchExplorationEnabled,
         modifier = modifier,
         playerSurface = playerSurface
@@ -115,15 +121,26 @@ internal fun TvPlaybackScreenContent(
     controls: TvPlaybackControlsHolder,
     touchExplorationEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onNativeOption: (NativeOption) -> Unit = {},
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
 ) {
     val closeFocus = remember { FocusRequester() }
     val playPauseFocus = remember { FocusRequester() }
     val replayFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
+    val settingsFocus = remember { FocusRequester() }
+    val canConfigure = state.nativeOptions.isNotEmpty() &&
+        (state.phase == TvPlaybackUiPhase.Ready || state.phase == TvPlaybackUiPhase.Buffering)
+    var settingsOpen by remember(state.itemId, canConfigure) { mutableStateOf(false) }
     var scrubFraction by remember(state.itemId) { mutableStateOf<Float?>(null) }
-    TvPlaybackIdleEffect(state, controls, scrubFraction != null, touchExplorationEnabled)
+    TvPlaybackIdleEffect(
+        state,
+        controls,
+        scrubFraction != null || settingsOpen,
+        touchExplorationEnabled
+    )
     LaunchedEffect(controls.visible, state.phase) {
+        if (settingsOpen) return@LaunchedEffect
         if (!controls.visible) {
             if (state.phase == TvPlaybackUiPhase.Ready) {
                 rootFocus.requestFocus()
@@ -155,7 +172,21 @@ internal fun TvPlaybackScreenContent(
         val vertical = maxHeight * MarinerSpacing.TV_OVERSCAN_INSET_FRACTION + MarinerSpacing.xs
         Column(Modifier.fillMaxSize().safeDrawingPadding()) {
             if (controls.visible) {
-                TvPlaybackHeader(state, horizontal, vertical, closeFocus) {
+                TvPlaybackHeader(
+                    state,
+                    horizontal,
+                    vertical,
+                    closeFocus,
+                    settingsFocus,
+                    if (canConfigure) {
+                        {
+                            interact()
+                            settingsOpen = true
+                        }
+                    } else {
+                        null
+                    }
+                ) {
                     interact()
                     onClose()
                 }
@@ -202,6 +233,13 @@ internal fun TvPlaybackScreenContent(
                         onSeek(positionMs)
                     }
                 )
+            }
+        }
+        if (settingsOpen) {
+            TvPlaybackSettings(state.nativeOptions, onNativeOption) {
+                settingsOpen = false
+                interact()
+                settingsFocus.requestFocus()
             }
         }
     }
