@@ -103,6 +103,67 @@ class DetailRequestTest {
     }
 
     @Test
+    fun `newer progress wins while an append and an old refresh finish late`() = runTest {
+        val append = CompletableDeferred<Unit>()
+        val stale = CompletableDeferred<Unit>()
+        gateway.seasonHandler = { sampleSeasonDetail(it) }
+        var position = 10.0
+        gateway.seasonItemsHandler = { _, offset, _ ->
+            val seconds = position
+            if (offset == 1) {
+                append.await()
+            } else if (seconds == 20.0) {
+                withContext(NonCancellable) { stale.await() }
+            }
+            val row = sampleEpisode("ep-$offset", requireNotNull(offset) + 1)
+                .copy(positionSeconds = seconds, durationSeconds = 100.0)
+            PaginatedMediaItems(items = listOf(row), total = 2)
+        }
+        season.load("season-1")
+        season.loadMore()
+        position = 20.0
+        season.refreshProgress(setOf("ep-0"))
+        position = 80.0
+        season.refreshProgress(setOf("ep-0"))
+        assertTrue((season.uiState.value.state as SeasonDetailState.Loaded).isLoadingMore)
+        append.complete(Unit)
+        stale.complete(Unit)
+        val loaded = season.uiState.value.state as SeasonDetailState.Loaded
+        assertEquals(listOf(0.8f, 0.1f), loaded.episodes.map { it.watchProgress })
+        assertFalse(loaded.hasMore)
+        gateway.seasonItemsHandler = { _, _, _ -> throw MarinerError.Server(500, "failed") }
+        season.refreshProgress(setOf("ep-0"))
+        assertEquals(loaded, season.uiState.value.state)
+    }
+
+    @Test
+    fun `late season progress cannot expire or overwrite a new sign in for the same user`() =
+        runTest {
+            val pending = CompletableDeferred<Unit>()
+            gateway.seasonHandler = { sampleSeasonDetail(it) }
+            gateway.seasonItemsHandler = { _, _, _ ->
+                PaginatedMediaItems(items = listOf(sampleEpisode("ep-1", 1)), total = 1)
+            }
+            season.load("season-1")
+            gateway.seasonItemsHandler = { _, _, _ ->
+                withContext(NonCancellable) { pending.await() }
+                throw MarinerError.Unauthorized()
+            }
+            season.refreshProgress(setOf("ep-1"))
+            assertEquals(2, gateway.seasonItemRequests.size)
+            fence.value = fence.value.copy(generation = 2)
+            assertEquals(SeasonDetailUiState(), season.uiState.value)
+            gateway.seasonItemsHandler = { _, _, _ ->
+                PaginatedMediaItems(items = listOf(sampleEpisode("new", 1)), total = 1)
+            }
+            season.load("season-1")
+            pending.complete(Unit)
+            assertEquals(0, fake.unauthorizedCalls)
+            val loaded = season.uiState.value.state as SeasonDetailState.Loaded
+            assertEquals("new", loaded.episodes.single().id)
+        }
+
+    @Test
     fun `same account replacement blocks dependent episode and party calls`() = runTest {
         val pending = CompletableDeferred<Unit>()
         gateway.seasonHandler = {

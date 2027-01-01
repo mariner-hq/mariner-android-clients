@@ -28,6 +28,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     val uiState: StateFlow<DiscoveryNavigationState> = mutableState.asStateFlow()
 
     private var observedAccount = currentAccount()
+    private val playedEpisodes = mutableMapOf<String, MutableSet<String>>()
     private val destinationScopes: DestinationScopes = DestinationScopeStore(
         savedStateHandle = savedStateHandle,
         savedStateKey = DESTINATION_STATES_KEY
@@ -204,7 +205,13 @@ class DiscoveryNavigationViewModel @Inject constructor(
 
     /** Clears stores for destinations that left every retained tab stack. */
     fun retainDestinations(activeKeys: Set<String>) {
+        playedEpisodes.keys.retainAll(activeKeys)
         destinationScopes.retain(activeKeys + SHARED_HOME_SCOPE_KEY)
+    }
+
+    internal fun takePlayedEpisodes(state: DiscoveryNavigationState): Set<String> {
+        if (!checkSession() || state != uiState.value) return emptySet()
+        return playedEpisodes.remove(state.currentScopeKey).orEmpty()
     }
 
     override fun onCleared() {
@@ -212,6 +219,7 @@ class DiscoveryNavigationViewModel @Inject constructor(
     }
 
     private fun clearDestinationStores() {
+        playedEpisodes.clear()
         destinationScopes.clear()
     }
 
@@ -219,6 +227,19 @@ class DiscoveryNavigationViewModel @Inject constructor(
         val previous = mutableState.value
         if (requested == previous) return
         val next = requested.reconcileDestinations(previous)
+        // Back and Play next both remove a player. Keep its result through item detail,
+        // but opening subtitles above the player must not count as a return.
+        val player = previous.current as? DiscoveryDestination.Playback
+        if (player != null &&
+            previous.sessionEpoch == next.sessionEpoch &&
+            player !in next.stackFor(previous.selected)
+        ) {
+            next.stackFor(previous.selected).filterIsInstance<DiscoveryDestination.SeasonDetail>()
+                .forEach { season ->
+                    val key = previous.selected.scopeKeyFor(season)
+                    playedEpisodes.getOrPut(key) { mutableSetOf() }.add(player.itemId)
+                }
+        }
         persistState(next, previous)
         mutableState.value = next
     }
