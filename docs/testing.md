@@ -982,8 +982,10 @@ that crosses the cap.
   and semantic scale.
 - TV person tests cover identity checks, credit paging and retry, filtering,
   late expiry, and independent state for a repeated title. The production shell
-  opens a crew member, follows their filmography back into the original movie,
-  and uses hardware Back to check both focus targets and scoped credentials.
+  opens cast and crew credits for the same person, follows their filmography
+  back into the original movie, and uses hardware Back to check focus, exact
+  credit bounds, D-pad navigation and scoped credentials. Remote tests cover
+  a person moving offscreen and a missing credit on return.
 - TV previews cover poster-only heroes and multi-column credits, with tests
   for repeated roles, missing season art, reversing one page to the last
   season and Search focus after returning to reordered results.

@@ -304,6 +304,40 @@ class TvDetailRemoteFocusTest {
     }
 
     @Test
+    fun `credit return follows a moved person and falls back when removed`() {
+        val base = itemLoaded()
+        val cast = List(40) { TvCreditUi("c$it", "Actor $it", "Role", personId = "p$it") }
+        var visible by mutableStateOf(true)
+        var people by mutableStateOf(cast)
+        composeRule.setDetailShell(remote = true) {
+            RestorableDetail(visible, "movie", "Person") {
+                CompositionLocalProvider(LocalTvOpenPerson provides { visible = false }) {
+                    DetailTestScreen(base.copy(detail = base.detail.copy(cast = people)))
+                }
+            }
+        }
+        moveToCredit("Actor 0", Key.DirectionDown)
+        composeRule.pressFocused(Key.DirectionCenter)
+        composeRule.onNodeWithText("Person").assertIsDisplayed()
+        composeRule.runOnIdle {
+            people = cast.reversed()
+            visible = true
+        }
+        composeRule.onNodeWithText("Actor 0").assertIsFocused()
+        assertFocusedInsideSafe("moved actor")
+        composeRule.pressFocused(Key.DirectionCenter)
+        composeRule.onNodeWithText("Person").assertIsDisplayed()
+        composeRule.runOnIdle {
+            people = cast.drop(1)
+            visible = true
+        }
+        composeRule.onNodeWithText("Actor 1").assertIsFocused()
+        assertFocusedInsideSafe("fallback actor")
+        composeRule.pressFocused(Key.DirectionRight)
+        composeRule.onNodeWithText("Actor 2").assertIsFocused()
+    }
+
+    @Test
     fun `remote traverses lazy cast and crew from a show and returns to the last season`() {
         val base = showLoaded(seasonCount = 3)
         val state = base.copy(

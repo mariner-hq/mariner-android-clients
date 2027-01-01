@@ -11,7 +11,6 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -66,10 +65,10 @@ fun TvItemDetailScreen(
     val readingFocus = remember { FocusRequester() }
     val loadedDetail = (state as? TvItemDetailState.Loaded)?.detail
     val loadedId = loadedDetail?.id
-    var contentGeneration by remember { mutableIntStateOf(0) }
     var backFocused by remember { mutableStateOf(false) }
-    var readingFocused by remember(loadedId, contentGeneration) { mutableStateOf(false) }
-    val listState = key(loadedId, contentGeneration) { rememberLazyListState() }
+    var readingFocused by remember(loadedId) { mutableStateOf(false) }
+    // Back can enter directly into Loaded, skipping the initial Loading composition.
+    val listState = key(loadedId) { rememberLazyListState() }
     val credits = rememberCreditFocus(listState, readingFocus)
     val density = LocalDensity.current
     val currentState by rememberUpdatedState(state)
@@ -82,7 +81,6 @@ fun TvItemDetailScreen(
         when (state) {
             TvItemDetailState.Loading -> {
                 readingFocused = false
-                contentGeneration += 1
                 backFocus.requestFocus()
             }
             is TvItemDetailState.Error -> readingFocused = false
@@ -233,10 +231,8 @@ private fun ItemDetailLoaded(
     }
     // The full synopsis follows the hero directly. If it overflows, show it
     // there once and re-evaluate when the text or its available space changes.
-    var overviewOverflowed by remember(detail, frame, LocalDensity.current) {
-        mutableStateOf(false)
-    }
     val overview = detail.overview?.trim()?.takeIf(String::isNotEmpty)
+    var overviewOverflowed by rememberOverviewOverflow(detail.id, overview, frame)
     LaunchedEffect(detail.id, detail.missing) {
         if (credits.restoring) return@LaunchedEffect
         if (!detail.missing) {

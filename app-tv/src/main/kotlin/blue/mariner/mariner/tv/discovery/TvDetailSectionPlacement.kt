@@ -6,7 +6,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.saveable.mapSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -14,6 +17,18 @@ import androidx.compose.ui.platform.LocalDensity
 import blue.mariner.mariner.core.design.MarinerSpacing
 import kotlin.math.ceil
 import kotlin.math.roundToInt
+
+/** A scrolled return skips the measurement that originally pushed a heading below the fold. */
+@Composable
+internal fun rememberSectionPlacement(
+    detailId: String,
+    frame: TvDetailFrameMetrics
+): TvDetailSectionPlacement {
+    val density = LocalDensity.current
+    return key(detailId, frame, density.density, density.fontScale) {
+        rememberSaveable(saver = TvDetailSectionPlacement.Saver) { TvDetailSectionPlacement() }
+    }
+}
 
 /**
  * Rest-viewport placement for an item detail section heading grouped with its
@@ -23,7 +38,18 @@ import kotlin.math.roundToInt
  */
 @Stable
 internal class TvDetailSectionPlacement {
-    internal val extrasPx = mutableStateMapOf<String, Int>()
+    private val extrasPx = mutableStateMapOf<String, Int>()
+
+    companion object {
+        val Saver = mapSaver(
+            save = { placement: TvDetailSectionPlacement -> placement.extrasPx.toMap() },
+            restore = { saved ->
+                TvDetailSectionPlacement().apply {
+                    saved.forEach { (key, value) -> if (value is Int) extrasPx[key] = value }
+                }
+            }
+        )
+    }
 
     fun topExtraPx(sectionKey: String): Int = extrasPx[sectionKey] ?: 0
 

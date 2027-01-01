@@ -9,8 +9,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -52,7 +50,7 @@ internal fun SeasonDetailLoaded(
         excludeValues = listOfNotNull(state.detail.title, state.detail.showTitle)
     )
     val overview = state.detail.overview?.trim()?.takeIf(String::isNotEmpty)
-    var overviewOverflowed by remember(state.detail.id) { mutableStateOf(false) }
+    var overviewOverflowed by rememberOverviewOverflow(state.detail.id, overview, frame)
     TvDetailReadingSurface(
         readingFocus = readingFocus,
         readingFocused = readingFocused,

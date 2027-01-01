@@ -1255,7 +1255,9 @@ accessibility stay intact. Credits group distinct roles by valid person ID
 within each section in billing order. The lazy list lays out one to four
 credits per row according to width and font scale. The signed-in shell links
 credits with a valid person ID. The remote moves across rows in reading
-direction and Back restores the section and person. Repeated visits to the
+direction and Back restores the section and person. The list saves its scroll
+position together with synopsis overflow and heading spacing so a visible
+credit stays in place when the layout is unchanged. Repeated visits to the
 same title through a filmography have independent saved state and owners.
 `TvPersonDetailViewModel` checks the profile identity before requesting
 offset-paged credits through `SessionTvGateway` and `TvDetailLoader`.

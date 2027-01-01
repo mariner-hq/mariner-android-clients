@@ -14,7 +14,10 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -24,6 +27,16 @@ import androidx.compose.ui.res.stringResource
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvFocusableSurface
+
+/** Restore the same lazy rows before applying the saved item index and offset. */
+@Composable
+internal fun rememberOverviewOverflow(
+    detailId: String,
+    overview: String?,
+    frame: TvDetailFrameMetrics
+) = key(detailId, overview, frame, LocalDensity.current.fontScale, LocalDensity.current.density) {
+    rememberSaveable { mutableStateOf(false) }
+}
 
 /** Keep the route-specific hero and actions ahead of a shared, lazy reading area. */
 @Composable
@@ -45,7 +58,7 @@ internal fun TvDetailList(
             bottomInsetPx = with(density) { frame.verticalSafe.roundToPx() }
         )
     }
-    val placement = remember(detailId) { TvDetailSectionPlacement() }
+    val placement = rememberSectionPlacement(detailId, frame)
     val viewportHeightPx = with(density) { frame.viewportHeight.toPx() }
     val metrics = frame.layout
     val minWidth = MarinerSpacing.minTouchTarget * 5 * density.fontScale.coerceAtLeast(1f)

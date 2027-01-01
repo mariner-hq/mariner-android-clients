@@ -196,8 +196,36 @@ class ProductionTvShellSmokeTest {
 
     @Test
     fun `credit opens scoped filmography and Back restores the exact title and crew member`() {
+        checkCreditReturn(crew = true)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1920dp-h1080dp")
+    fun `Back through repeated movie restores second cast position and horizontal navigation`() {
+        checkCreditReturn(crew = false, longOverview = true)
+    }
+
+    @Test
+    @Config(qualifiers = "en-w1280dp-h720dp")
+    fun `Back restores cast below a short synopsis without shifting the heading`() {
+        checkCreditReturn(crew = false)
+    }
+
+    private fun checkCreditReturn(crew: Boolean, longOverview: Boolean = false) {
         val detail = JSONObject(ShellWireFixtures.ITEM_DETAIL_JSON)
-        detail.put("cast", JSONArray("""[{"id":"c","person_id":"cast","name":"Lee"}]"""))
+        if (longOverview) {
+            detail.put("overview", "A long synopsis pushes cast below the fold. ".repeat(45))
+        }
+        val cast = JSONArray("""[{"id":"c","person_id":"cast","name":"Lee"}]""")
+        cast.put(JSONObject("""{"id":"d","person_id":"director","name":"Robin"}"""))
+        cast.put(
+            JSONObject("""{"id":"e","person_id":"director","name":"Robin"}""")
+                .put("character_name", "Pilot")
+        )
+        repeat(24) {
+            cast.put(JSONObject("""{"id":"c$it","person_id":"p$it","name":"Actor $it"}"""))
+        }
+        detail.put("cast", cast)
         detail.put(
             "crew",
             JSONArray("""[{"id":"j","person_id":"director","name":"River","job":"Director"}]""")
@@ -218,18 +246,16 @@ class ProductionTvShellSmokeTest {
         val play = context.getString(R.string.tvDetail_play)
         awaitTitles(play)
         composeRule.onNodeWithText(play).assertIsFocused()
-        val actor = composeRule.onNodeWithText("Lee")
-        val selected = composeRule.onAllNodes(matchesText("Lee") and isFocused())
-        repeat(5) {
-            if (selected.fetchSemanticsNodes().isEmpty()) {
-                composeRule.pressFocused(
-                    Key.DirectionDown
-                )
-            }
+        val name = if (crew) "River" else "Robin"
+        val target = composeRule.onAllNodes(matchesText(if (crew) name else "Lee") and isFocused())
+        for (step in 1..25) {
+            if (target.fetchSemanticsNodes().isNotEmpty()) break
+            composeRule.pressFocused(Key.DirectionDown)
         }
-        actor.assertIsFocused()
-        composeRule.pressFocused(Key.DirectionDown)
-        openFocused("River")
+        if (!crew) composeRule.pressFocused(Key.DirectionRight)
+        val credit = composeRule.onNodeWithText(name)
+        val bounds = credit.assertIsFocused().getUnclippedBoundsInRoot()
+        openFocused(name)
         awaitTitles(ShellWireFixtures.ITEM_TITLE)
         composeRule.pressFocused(Key.DirectionRight)
         openFocused(ShellWireFixtures.ITEM_TITLE)
@@ -238,9 +264,11 @@ class ProductionTvShellSmokeTest {
         scenario.hardwareBack()
         awaitTitles(ShellWireFixtures.ITEM_TITLE)
         composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsFocused()
-        scenario.hardwareBack()
-        awaitTitles("River")
-        composeRule.onNodeWithText("River").assertIsFocused().assertIsDisplayed()
+        scenario.backToRow(name, bounds)
+        if (!crew) {
+            composeRule.pressFocused(Key.DirectionLeft)
+            composeRule.onNodeWithText("Lee").assertIsFocused()
+        }
         assertEquals(1, server.requestsTo("/api/v1/people/director").size)
         assertEquals(1, server.requestsTo("/api/v1/people/director/credits").size)
         assertRequestContract()
