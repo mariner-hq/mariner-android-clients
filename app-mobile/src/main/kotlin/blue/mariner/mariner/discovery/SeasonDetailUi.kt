@@ -10,7 +10,8 @@ data class EpisodeUi(
     val hasArtwork: Boolean = false,
     val posterPath: String? = null,
     val backdropPath: String? = null,
-    val watchProgress: Float? = null
+    val watchProgress: Float? = null,
+    internal val pageOffset: Int = 0
 ) {
     val artworkPath: String?
         get() = backdropPath?.trim()?.takeIf(String::isNotEmpty)

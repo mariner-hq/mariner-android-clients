@@ -55,6 +55,35 @@ class SeasonDetailViewModel @Inject constructor(
         if (!loaded.isLoadingEpisodes) loadEpisodes(loaded, append = false)
     }
 
+    internal fun refreshProgress(played: Set<String>) {
+        if (played.isEmpty()) return
+        val loaded = uiState.value.state as? SeasonDetailState.Loaded ?: return
+        loaded.episodes.filter { it.id in played }.map { it.pageOffset }.distinct()
+            .forEach(::refreshPageProgress)
+    }
+
+    private fun refreshPageProgress(offset: Int) {
+        requests.request(
+            Action.Progress(offset),
+            start = { it },
+            fetch = { discoveryGateway.seasonItems(it, offset, PAGE_SIZE) },
+            // A failed background read leaves the last known progress and paging intact.
+            failure = { Unit }
+        ) { page ->
+            val current = uiState.value.state as? SeasonDetailState.Loaded ?: return@request
+            val items = page.items.associateBy { it.id }
+            val updated = current.episodes.map { episode ->
+                val item = items[episode.id]
+                if (episode.pageOffset == offset && item != null) {
+                    episode.copy(watchProgress = item.watchProgress())
+                } else {
+                    episode
+                }
+            }
+            requests.state.value = SeasonDetailUiState(current.copy(episodes = updated))
+        }
+    }
+
     fun loadMore() {
         val loaded = uiState.value.state as? SeasonDetailState.Loaded ?: return
         if (loaded.episodesError != null || loaded.isLoadingEpisodes) return
@@ -93,12 +122,21 @@ class SeasonDetailViewModel @Inject constructor(
                         episodesError = context.getString(R.string.detail_episodesCouldNotLoad)
                     )
                 }
-                requests.state.value = SeasonDetailUiState(failed)
+                val current = uiState.value.state as? SeasonDetailState.Loaded
+                requests.state.value = SeasonDetailUiState(
+                    failed.copy(episodes = current?.episodes ?: failed.episodes)
+                )
             }
         ) { page ->
             val paging = page.offsetPage(offset)
-            val previous = if (append) loaded.episodes else emptyList()
-            val incoming = page.items.map(contentMapper::seasonEpisode)
+            val current = uiState.value.state as? SeasonDetailState.Loaded
+            val previous = if (append) current?.episodes.orEmpty() else emptyList()
+            val incoming = page.items.map { item ->
+                contentMapper.episode(item).copy(
+                    watchProgress = item.watchProgress(),
+                    pageOffset = offset
+                )
+            }
             requests.state.value = SeasonDetailUiState(
                 idle.copy(
                     episodes = episodePages.append(previous, incoming),
@@ -115,9 +153,8 @@ class SeasonDetailViewModel @Inject constructor(
     }
 }
 
-private fun DiscoveryContentMapper.seasonEpisode(item: MediaItem): EpisodeUi {
-    val row = episode(item)
-    val position = item.positionSeconds?.takeIf { it.isFinite() && it > 0 } ?: return row
-    val duration = item.durationSeconds?.takeIf { it.isFinite() && it > 0 } ?: return row
-    return row.copy(watchProgress = (position / duration).coerceAtMost(1.0).toFloat())
+private fun MediaItem.watchProgress(): Float? {
+    val position = positionSeconds?.takeIf { it.isFinite() && it > 0 } ?: return null
+    val duration = durationSeconds?.takeIf { it.isFinite() && it > 0 } ?: return null
+    return (position / duration).coerceAtMost(1.0).toFloat()
 }

@@ -1,20 +1,36 @@
 package blue.mariner.mariner.navigation
 
+import android.content.Context
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewModelScope
+import androidx.test.core.app.ApplicationProvider
+import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.SseStreamEvent
 import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
+import blue.mariner.mariner.discovery.DiscoveryContentMapper
+import blue.mariner.mariner.discovery.FakeDiscoveryGateway
+import blue.mariner.mariner.discovery.SeasonDetailViewModel
+import blue.mariner.mariner.discovery.sampleEpisode
+import blue.mariner.mariner.discovery.sampleSeasonDetail
+import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.party.FakePartyGateway
 import blue.mariner.mariner.party.ManualPartySleeper
 import blue.mariner.mariner.realtime.ViewerEventsShellViewModel
@@ -47,6 +63,76 @@ class DiscoveryHostTest {
     fun close() {
         navigation.viewModelScope.cancel()
         events.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `playback returns to the scrolled second page with fresh progress each time`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val discovery = FakeDiscoveryGateway()
+        var position = 10
+        discovery.seasonHandler = { sampleSeasonDetail(it) }
+        discovery.seasonItemsHandler = { _, offset, limit ->
+            requireNotNull(offset)
+            requireNotNull(limit)
+            val episodes = (offset + 1..minOf(offset + limit, 32)).map { number ->
+                sampleEpisode("ep-$number", number).copy(
+                    positionSeconds = if (number == 28) position.toDouble() else null,
+                    durationSeconds = 100.0
+                )
+            }
+            PaginatedMediaItems(items = episodes, total = 32)
+        }
+        val season = SeasonDetailViewModel(
+            discovery,
+            session,
+            DiscoveryContentMapper(context),
+            MarinerErrorMessages(context),
+            context
+        )
+        rule.runOnIdle { navigation.navigate(DiscoveryDestination.SeasonDetail("season")) }
+        rule.setContent {
+            ShellTestTheme {
+                DiscoveryHost(navigation, events) { state ->
+                    val current = state.current
+                    if (current is DiscoveryDestination.SeasonDetail) {
+                        navigation.SeasonDestination(state, current, season)
+                    }
+                }
+            }
+        }
+        val list = rule.onNodeWithTag("season-detail-scroll")
+        val more = context.getString(R.string.common_loadMore)
+        list.performScrollToNode(hasText(more))
+        rule.onNodeWithText(more).performClick()
+        list.performScrollToNode(hasText("Episode 28"))
+        val episode = rule.onNodeWithText("Episode 28")
+        val top = episode.fetchSemanticsNode().boundsInRoot.top
+        fun assertProgress() {
+            val text = context.getString(R.string.home_progressPercentage, position)
+            rule.onNodeWithText(text, substring = true).assertIsDisplayed()
+        }
+        assertProgress()
+        for (next in listOf(40, 75)) {
+            episode.performClick()
+            rule.runOnIdle {
+                val item = DiscoveryDestination.ItemDetail("ep-28")
+                assertEquals(item, navigation.uiState.value.current)
+                navigation.navigate(DiscoveryDestination.Playback("ep-28", "Episode 28"))
+            }
+            rule.runOnIdle {
+                position = next
+                navigation.back()
+            }
+            rule.runOnIdle { navigation.back() }
+            assertEquals(top, episode.fetchSemanticsNode().boundsInRoot.top)
+            assertProgress()
+        }
+        episode.performClick()
+        rule.runOnIdle { navigation.back() }
+        assertProgress()
+        assertEquals(listOf(0, 24, 24, 24), discovery.seasonItemRequests.map { it.second })
+        assertEquals(listOf("season"), discovery.seasonRequests)
+        season.viewModelScope.cancel()
     }
 
     @Test

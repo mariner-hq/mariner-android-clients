@@ -1,12 +1,15 @@
 package blue.mariner.mariner.discovery
 
 import android.content.Context
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.testing.MainDispatcherRule
 import blue.mariner.mariner.error.MarinerErrorMessages
+import blue.mariner.mariner.navigation.DiscoveryDestination
+import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -25,6 +28,54 @@ class SeasonDetailViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `play next refreshes each played page once and preserves the raw pagination offset`() =
+        runTest {
+            val session = FakeSessionGateway()
+            val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
+            val discovery = FakeDiscoveryGateway()
+            var position = 0.0
+            discovery.seasonHandler = { sampleSeasonDetail(it) }
+            discovery.seasonItemsHandler = { _, offset, _ ->
+                val episode = sampleEpisode("ep-$offset", requireNotNull(offset) + 1)
+                    .copy(positionSeconds = position, durationSeconds = 100.0)
+                PaginatedMediaItems(items = listOf(episode), total = 3)
+            }
+            val season = createViewModel(discovery, session)
+            val destination = DiscoveryDestination.SeasonDetail("season-1")
+            navigation.navigate(destination)
+            fun enterSeason() {
+                assertEquals(destination, navigation.uiState.value.current)
+                season.load(destination.seasonId)
+                season.refreshProgress(navigation.takePlayedEpisodes(navigation.uiState.value))
+            }
+            enterSeason()
+            season.loadMore()
+            navigation.navigate(DiscoveryDestination.ItemDetail("ep-1"))
+            navigation.back()
+            enterSeason()
+            assertEquals(2, discovery.seasonItemRequests.size)
+            navigation.navigate(DiscoveryDestination.ItemDetail("ep-0"))
+            navigation.navigate(DiscoveryDestination.Playback("ep-0", "Episode 1"))
+            navigation.replaceCurrent(DiscoveryDestination.Playback("ep-1", "Episode 2"))
+            position = 25.0
+            assertTrue(navigation.back())
+            assertTrue(navigation.back())
+            enterSeason()
+            enterSeason()
+            val state = season.uiState.value.state as SeasonDetailState.Loaded
+            assertEquals(listOf(0.25f, 0.25f), state.episodes.map { it.watchProgress })
+            assertEquals(2, state.nextOffset)
+            assertTrue(state.hasMore)
+            position = 0.0
+            season.refreshProgress(setOf("ep-1"))
+            val replayed = season.uiState.value.state as SeasonDetailState.Loaded
+            assertEquals(listOf(0.25f, null), replayed.episodes.map { it.watchProgress })
+            season.loadMore()
+            assertEquals(listOf(0, 1, 0, 1, 1, 2), discovery.seasonItemRequests.map { it.second })
+            assertEquals(listOf("season-1"), discovery.seasonRequests)
+        }
 
     @Test
     fun `episode progress uses only positive finite timing from the existing page`() = runTest {

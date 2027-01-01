@@ -18,7 +18,13 @@ internal class DetailRequests<S>(
     private val initial: S,
     private val isError: (S) -> Boolean
 ) {
-    enum class Action { Load, Episodes, Favorite, Party }
+    sealed interface Action {
+        data object Load : Action
+        data object Episodes : Action
+        data object Favorite : Action
+        data object Party : Action
+        data class Progress(val offset: Int) : Action
+    }
 
     val state = MutableStateFlow(initial)
     val uiState = state.asStateFlow()

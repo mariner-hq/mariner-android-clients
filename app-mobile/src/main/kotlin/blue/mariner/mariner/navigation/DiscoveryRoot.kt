@@ -20,7 +20,6 @@ import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.discovery.BrowseRoute
 import blue.mariner.mariner.discovery.ItemDetailRoute
 import blue.mariner.mariner.discovery.SearchRoute
-import blue.mariner.mariner.discovery.SeasonDetailRoute
 import blue.mariner.mariner.discovery.ShowDetailRoute
 import blue.mariner.mariner.downloads.DownloadOptionsRoute
 import blue.mariner.mariner.downloads.DownloadsRoute
@@ -234,14 +233,8 @@ fun DiscoveryRoot(
                     )
                 }
             )
-            is DiscoveryDestination.SeasonDetail -> SeasonDetailRoute(
-                onOpenPerson = navigationViewModel::openCredit,
-                seasonId = current.seasonId,
-                onBack = { navigationViewModel.back() },
-                onOpenEpisode = { itemId ->
-                    navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
-                }
-            )
+            is DiscoveryDestination.SeasonDetail ->
+                navigationViewModel.SeasonDestination(navigationState, current)
             is DiscoveryDestination.Playback -> PlaybackRoute(
                 itemId = current.itemId,
                 title = current.title,
