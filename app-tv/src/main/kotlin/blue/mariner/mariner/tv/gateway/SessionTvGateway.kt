@@ -10,6 +10,7 @@ import blue.mariner.mariner.core.api.MediaRequest
 import blue.mariner.mariner.core.api.MediaRequestResolver
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.api.PersonResponse
 import blue.mariner.mariner.core.api.PlaybackStateResponse
 import blue.mariner.mariner.core.api.PlaybackSyncRequest
 import blue.mariner.mariner.core.api.PlaybackSyncResponse
@@ -45,6 +46,20 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
     override suspend fun show(id: String): ShowDetail = fenced {
         requireId(id)
         it.show(id)
+    }
+
+    override suspend fun person(id: String): PersonResponse = fenced {
+        requireId(id)
+        it.person(id)
+    }
+
+    override suspend fun personCredits(
+        id: String,
+        offset: Long,
+        limit: Long
+    ): PaginatedLibraryEntries = fenced {
+        requireId(id)
+        it.personCredits(id, offset, limit)
     }
 
     override suspend fun season(id: String): SeasonDetail = fenced {

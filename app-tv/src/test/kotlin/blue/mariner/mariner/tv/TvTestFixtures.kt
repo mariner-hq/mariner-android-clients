@@ -159,6 +159,15 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
 internal data class DirectRequestCall(val itemId: String, val startSeconds: Double?)
 
 internal class FakeTvGateway : TvGateway {
+    var fetchPerson: suspend (String) -> Person = { Person(it, "Lee") }
+    var fetchCredits: suspend (String, Long, Long) -> PaginatedLibraryEntries =
+        { _, _, _ -> PaginatedLibraryEntries() }
+
+    override suspend fun person(id: String) = fetchPerson(id)
+
+    override suspend fun personCredits(id: String, offset: Long, limit: Long) =
+        fetchCredits(id, offset, limit)
+
     val launches = CopyOnWriteArrayList<Boolean>()
     val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
     val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()

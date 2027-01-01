@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.discovery
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -66,6 +68,10 @@ internal fun TvSearchResults(
     val suggestionFocus = remember { FocusRequester() }
     val itemFocus = remember { FocusRequester() }
     val shelf = rememberLazyListState()
+    val peopleShelf = rememberLazyListState()
+    val personFocus = remember { FocusRequester() }
+    val openPerson = LocalTvOpenPerson.current
+    var openedPerson by rememberSaveable { mutableStateOf<String?>(null) }
     var focusedIndex by rememberSaveable { mutableIntStateOf(-1) }
     var focusedKey by rememberSaveable { mutableStateOf<String?>(null) }
     // Appending results keeps the fast index path. Back can restore a reordered shelf.
@@ -99,7 +105,14 @@ internal fun TvSearchResults(
             (loadMoreRequested || result.loadMoreError != null)
         if (!result.isLoadingMore) loadMoreRequested = false
         if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
-        if (returningToPager) {
+        val personIndex = openedPerson?.let { id -> result.people.indexOfFirst { it.id == id } }
+        if (personIndex != null && personIndex >= 0) {
+            if (peopleShelf.layoutInfo.visibleItemsInfo.none { it.index == personIndex }) {
+                peopleShelf.scrollToItem(personIndex)
+            }
+            personFocus.requestFocus()
+            openedPerson = null
+        } else if (returningToPager) {
             loadMoreFocus.requestFocus()
         } else {
             if (firstResultFocus == itemFocus &&
@@ -200,15 +213,36 @@ internal fun TvSearchResults(
                     style = MaterialTheme.typography.titleLarge,
                     color = MarinerPalette.OnSurface
                 )
-                Text(
-                    text = stringResource(R.string.tvSearch_peopleReadOnly),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MarinerPalette.OnSurfaceVariant
-                )
+                if (openPerson == null) {
+                    Text(
+                        text = stringResource(R.string.tvSearch_peopleReadOnly),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MarinerPalette.OnSurfaceVariant
+                    )
+                }
             }
-            SearchShelf(minimumSlots = 6) { width ->
+            SearchShelf(minimumSlots = 6, state = peopleShelf) { width ->
                 itemsIndexed(result.people, key = { _, person -> person.id }) { index, person ->
-                    TvSearchPerson(person, Modifier.width(width).tvRowFocus(index > 0))
+                    val target = if (person.id == openedPerson) {
+                        Modifier.focusRequester(personFocus)
+                    } else {
+                        Modifier
+                    }
+                    val action = if (openPerson != null) {
+                        Modifier.clickable(
+                            onClickLabel = stringResource(R.string.tvBrowse_openEntry, person.name)
+                        ) {
+                            openedPerson = person.id
+                            openPerson(person.id)
+                        }
+                    } else {
+                        Modifier.focusable()
+                    }
+                    TvSearchPerson(
+                        person,
+                        Modifier.width(width).tvRowFocus(index > 0).then(target),
+                        action
+                    )
                 }
             }
         }
@@ -261,9 +295,8 @@ private fun SearchShelf(
     }
 }
 
-/** Read-only matches still need a D-pad stop to reach the end of the shelf. */
 @Composable
-private fun TvSearchPerson(person: TvPersonUi, modifier: Modifier) {
+private fun TvSearchPerson(person: TvPersonUi, modifier: Modifier, action: Modifier) {
     var focused by remember { mutableStateOf(false) }
     Row(
         modifier = modifier
@@ -275,7 +308,8 @@ private fun TvSearchPerson(person: TvPersonUi, modifier: Modifier) {
             )
             .onFocusChanged { focused = it.isFocused }
             .semantics(mergeDescendants = true) {}
-            .focusable()
+            .focusProperties { canFocus = true }
+            .then(action)
             .padding(MarinerSpacing.sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md)

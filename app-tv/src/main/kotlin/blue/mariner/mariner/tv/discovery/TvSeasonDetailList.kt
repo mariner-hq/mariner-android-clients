@@ -29,6 +29,7 @@ internal fun SeasonDetailLoaded(
     readingFocused: Boolean,
     onReadingFocusChanged: (Boolean) -> Unit,
     listFocus: TvDetailListFocus,
+    creditsFocus: TvCreditFocus,
     onTargetFocused: (String) -> Unit,
     onRetryEpisodes: () -> Unit,
     onLoadMore: () -> Unit,
@@ -61,6 +62,7 @@ internal fun SeasonDetailLoaded(
         TvDetailList(
             frame = frame,
             listState = listState,
+            creditsFocus = creditsFocus,
             detailId = state.detail.id,
             overview = overview.takeIf { overviewOverflowed },
             metadata = detailRows,

@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.ItemDetail
 import blue.mariner.mariner.core.api.MediaRequestResolver
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
+import blue.mariner.mariner.core.api.PersonResponse
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.SeasonDetail
 import blue.mariner.mariner.core.api.ShowDetail
@@ -27,6 +28,10 @@ interface TvGateway : PlaybackProgressGateway {
     suspend fun item(id: String): ItemDetail
 
     suspend fun show(id: String): ShowDetail
+
+    suspend fun person(id: String): PersonResponse
+
+    suspend fun personCredits(id: String, offset: Long, limit: Long): PaginatedLibraryEntries
 
     suspend fun season(id: String): SeasonDetail
 

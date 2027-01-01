@@ -32,7 +32,8 @@ data class TvCreditUi(
     val id: String,
     val name: String,
     val role: String?,
-    val headshotPath: String? = null
+    val headshotPath: String? = null,
+    val personId: String? = null
 )
 
 /** One season row in show detail with its verified poster/backdrop artwork. */
@@ -64,7 +65,7 @@ data class TvEpisodeUi(
             ?: posterPath?.trim()?.takeIf(String::isNotEmpty)
 }
 
-/** One read-only person search result with an optional verified headshot path. */
+/** A person summary shared by Search and the filmography header. */
 data class TvPersonUi(
     val id: String,
     val name: String,

@@ -986,7 +986,7 @@ and SaveableStateHolder; TV surfaces
 cover Login, Home shelves (Featured/Continue Watching/Up Next/Favorites/
 Recently Added and libraries empty-state distinction), Libraries/Browse with
 paging, Item/Show/Season detail (missing-item play disabled), paged Search
-with read-only people, Account/sign-out confirmation, and direct/HLS playback.
+with linked people, Account/sign-out confirmation, and direct/HLS playback.
 TV Libraries reuses artwork already cached for recently added titles in
 each library. Category glyphs identify libraries on a cache miss. Opening
 the list adds no artwork requests.
@@ -1129,8 +1129,8 @@ collapsed selection and no composing input, so mixed Arabic/Latin, trailing
 whitespace and cursor moves stay in the field, and Back dismisses the IME
 before leaving Search with query and results retained. `TvSearchResults`
 composes separate lazy rows keyed by title kind and ID or person ID. The
-query scopes the saved shelf position and focused index. Read-only people
-accept remote focus without advertising an activation action. 150% text stays
+query scopes the saved shelf position and focused index. People open the
+same person destination as cast and crew. 150% text stays
 bounded, and reduced-motion observation
 is shared through `MarinerTheme` so rail expansion snaps and TV focus scaling
 is disabled when the system animator scale is zero. Home removes the duplicate
@@ -1228,7 +1228,14 @@ entirely below the fold instead of showing a clipped heading at rest, while
 the inline synopsis remains unlabelled and lower reading paging and
 accessibility stay intact. Credits group distinct roles by valid person ID
 within each section in billing order. The lazy list lays out one to four
-credits per row according to width and font scale. Credits remain read-only.
+credits per row according to width and font scale. The signed-in shell links
+credits with a valid person ID. The remote moves across rows in reading
+direction and Back restores the section and person. Repeated visits to the
+same title through a filmography have independent saved state and owners.
+`TvPersonDetailViewModel` checks the profile identity before requesting
+offset-paged credits through `SessionTvGateway` and `TvDetailLoader`.
+The person header keeps the headshot, name and credit count while a failed
+page retries. The Browse grid opens existing item and show destinations.
 Lower-shelf landings use one measured inter-shelf spacing of at least the
 viewport's top safe inset for layout and scroll offset alike, so the heading
 lands at the top safe edge with the shelf item starting at or above the

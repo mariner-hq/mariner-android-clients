@@ -105,8 +105,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.credits(CastMember::personId, ::castCredit),
-            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
+            cast = detail.cast.credits(::castCredit),
+            crew = detail.crew.credits(::crewCredit),
             missing = detail.missingSince != null,
             episodeNumber = detail.episodeNumber,
             posterPath = detail.posterUrl.path(),
@@ -130,8 +130,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.credits(CastMember::personId, ::castCredit),
-            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
+            cast = detail.cast.credits(::castCredit),
+            crew = detail.crew.credits(::crewCredit),
             seasons = detail.seasons
                 .filter { TvServerIds.isValid(it.id) && it.showId == detail.show.id }
                 .sortedBy { it.seasonNumber }
@@ -168,8 +168,8 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
                 detail.season.year?.let { add(it.toString()) }
             },
             genres = detail.genres.map(::genreLabel).distinct(),
-            cast = detail.cast.credits(CastMember::personId, ::castCredit),
-            crew = detail.crew.credits(CrewMember::personId, ::crewCredit),
+            cast = detail.cast.credits(::castCredit),
+            crew = detail.crew.credits(::crewCredit),
             posterPath = detail.season.posterUrl.path(),
             backdropPath = detail.season.backdropUrl.path()
         )
@@ -307,16 +307,12 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
     )
 
     /** Preserve billing order and keep unidentified contributors separate, even for namesakes. */
-    private fun <T> List<T>.credits(
-        personId: (T) -> String,
-        credit: (T) -> TvCreditUi
-    ): List<TvCreditUi> {
+    private fun <T> List<T>.credits(credit: (T) -> TvCreditUi): List<TvCreditUi> {
         val groups = linkedMapOf<String, MutableList<TvCreditUi>>()
         forEachIndexed { index, member ->
             val row = credit(member)
             if (!TvServerIds.isValid(row.id)) return@forEachIndexed
-            val person = personId(member)
-            val key = if (TvServerIds.isValid(person)) "person:$person" else "row:$index"
+            val key = row.personId?.let { "person:$it" } ?: "row:$index"
             groups.getOrPut(key) { mutableListOf() }.add(row)
         }
         val separator = context.getString(R.string.tvCommon_listSeparator)
@@ -335,14 +331,16 @@ class TvDiscoveryMapper @Inject constructor(@ApplicationContext private val cont
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
         role = member.characterName.cleaned(),
-        headshotPath = member.headshotUrl.path()
+        headshotPath = member.headshotUrl.path(),
+        personId = member.personId.takeIf(TvServerIds::isValid)
     )
 
     private fun crewCredit(member: CrewMember): TvCreditUi = TvCreditUi(
         id = member.id,
         name = member.name.cleaned() ?: context.getString(R.string.tvCommon_unknownPerson),
         role = member.job.cleaned(),
-        headshotPath = member.headshotUrl.path()
+        headshotPath = member.headshotUrl.path(),
+        personId = member.personId.takeIf(TvServerIds::isValid)
     )
 
     private fun metadata(labelRes: Int, value: String): TvMetadataUi =

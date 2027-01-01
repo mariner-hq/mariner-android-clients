@@ -24,6 +24,10 @@ sealed interface TvDestination {
         override val key: String = "season:$seasonId"
     }
 
+    data class PersonDetail(val personId: String) : TvDestination {
+        override val key: String = "person:$personId"
+    }
+
     data object Search : TvDestination {
         override val key: String = "search"
     }
@@ -62,6 +66,7 @@ internal fun TvDestination.owningTab(): TvPrimaryDestination? = when (this) {
     is TvDestination.ItemDetail,
     is TvDestination.ShowDetail,
     is TvDestination.SeasonDetail,
+    is TvDestination.PersonDetail,
     is TvDestination.Playback -> null
 }
 
@@ -95,12 +100,25 @@ data class TvNavigationState(
     /** Every retained destination key scoped to the rail stack that owns it. */
     val allDestinationKeys: Set<String>
         get() = TvPrimaryDestination.entries.flatMapTo(mutableSetOf()) { tab ->
-            stackFor(tab).map { destination -> tab.scopeKeyFor(destination) }
+            val seen = mutableSetOf<String>()
+            stackFor(tab).mapIndexed { index, destination ->
+                val scope = tab.scopeKeyFor(destination)
+                if (seen.add(scope)) scope else "repeat:$index:$scope"
+            }
         }
 
     /** Scope key for the active destination in the selected rail stack. */
     val currentScopeKey: String
-        get() = selected.scopeKeyFor(current)
+        get() {
+            // A filmography can lead straight back into its source title. Keep each
+            // visit's focus and saved state independent, including across recreation.
+            val scope = selected.scopeKeyFor(current)
+            return if (backStack.indexOfFirst { it.key == current.key } == backStack.lastIndex) {
+                scope
+            } else {
+                "repeat:${backStack.lastIndex}:$scope"
+            }
+        }
 
     // Roots and stacks saved before entry keys were introduced use the original scope key.
     internal fun saveableKey(scopeKey: String): String = saveableKeys[scopeKey] ?: scopeKey

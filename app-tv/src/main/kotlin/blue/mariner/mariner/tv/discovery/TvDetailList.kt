@@ -16,11 +16,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
+import blue.mariner.mariner.tv.components.TvFocusableSurface
 
 /** Keep the route-specific hero and actions ahead of a shared, lazy reading area. */
 @Composable
@@ -32,6 +35,7 @@ internal fun TvDetailList(
     metadata: List<TvMetadataUi>,
     cast: List<TvCreditUi>,
     crew: List<TvCreditUi>,
+    creditsFocus: TvCreditFocus,
     content: LazyListScope.() -> Unit
 ) {
     val density = LocalDensity.current
@@ -47,6 +51,7 @@ internal fun TvDetailList(
     val minWidth = MarinerSpacing.minTouchTarget * 5 * density.fontScale.coerceAtLeast(1f)
     val columns = ((frame.contentWidth + metrics.rowGap) / (minWidth + metrics.rowGap))
         .toInt().coerceIn(1, 4)
+    creditsFocus.Bind(cast, crew, columns)
     fun LazyListScope.credits(key: String, @StringRes label: Int, rows: List<TvCreditUi>) {
         if (rows.isEmpty()) return
         item(key = "$key-group-$detailId") {
@@ -58,7 +63,7 @@ internal fun TvDetailList(
                 listState = listState,
                 viewportHeightPx = viewportHeightPx
             ) {
-                CreditLine(rows, 0, columns, metrics)
+                CreditLine(key, rows, 0, columns, metrics, creditsFocus)
             }
         }
         items(
@@ -66,7 +71,7 @@ internal fun TvDetailList(
             key = { index -> "$key:$index:${rows[(index + 1) * columns].id}" }
         ) { index ->
             TvDetailContentSlot(contentWidth = frame.contentWidth) {
-                CreditLine(rows, (index + 1) * columns, columns, metrics)
+                CreditLine(key, rows, (index + 1) * columns, columns, metrics, creditsFocus)
             }
         }
     }
@@ -115,16 +120,30 @@ internal fun TvDetailList(
 /** Keep all names reachable by vertical paging, including the final incomplete row. */
 @Composable
 private fun CreditLine(
+    section: String,
     credits: List<TvCreditUi>,
     start: Int,
     columns: Int,
-    metrics: TvDetailLayoutMetrics
+    metrics: TvDetailLayoutMetrics,
+    focus: TvCreditFocus
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(metrics.rowGap)) {
         repeat(columns) { column ->
             val credit = credits.getOrNull(start + column)
             if (credit == null) {
                 Spacer(Modifier.weight(1f))
+            } else if (credit.personId != null && focus.open != null) {
+                val key = "$section:${credit.personId}"
+                TvFocusableSurface(
+                    modifier = Modifier.weight(1f)
+                        .focusRequester(focus.requester(key))
+                        .onFocusChanged { focus.onFocus(key, it.isFocused) },
+                    onClickLabel = stringResource(R.string.tvBrowse_openEntry, credit.name),
+                    onClick = { focus.open.invoke(credit.personId) },
+                    idleBorder = null
+                ) {
+                    TvDetailCreditRow(credit, metrics, Modifier.padding(MarinerSpacing.sm))
+                }
             } else {
                 TvDetailCreditRow(credit, metrics, Modifier.weight(1f))
             }

@@ -54,7 +54,10 @@ internal enum class TvContentFrame { Bleed, FullHeight, Safe }
 internal val TvDestination.contentFrame: TvContentFrame
     get() = when (this) {
         TvDestination.Home, is TvDestination.Playback -> TvContentFrame.Bleed
-        TvDestination.Search, TvDestination.Browse, TvDestination.Account -> TvContentFrame.Safe
+        TvDestination.Search,
+        TvDestination.Browse,
+        TvDestination.Account,
+        is TvDestination.PersonDetail -> TvContentFrame.Safe
         is TvDestination.ItemDetail,
         is TvDestination.ShowDetail,
         is TvDestination.SeasonDetail -> TvContentFrame.FullHeight

@@ -1425,6 +1425,7 @@
           "endOfResults": "All results loaded",
           "resultCount": "Results: %1$d",
           "submitDescription": "Submit search",
+          "noCredits": "No visible credits are listed for this person.",
           "peopleReadOnly": "People results are read-only"
         },
         "tvAccount": {
@@ -2880,6 +2881,7 @@
           "endOfResults": "تم تحميل جميع النتائج",
           "resultCount": "النتائج: %1$d",
           "submitDescription": "إرسال البحث",
+          "noCredits": "لا توجد اعتمادات ظاهرة لهذا الشخص.",
           "peopleReadOnly": "نتائج الأشخاص للقراءة فقط"
         },
         "tvAccount": {
@@ -4335,6 +4337,7 @@
           "endOfResults": "Alle Ergebnisse geladen",
           "resultCount": "Ergebnisse: %1$d",
           "submitDescription": "Suche senden",
+          "noCredits": "Für diese Person sind keine sichtbaren Credits aufgeführt.",
           "peopleReadOnly": "Personenergebnisse sind schreibgeschützt"
         },
         "tvAccount": {
@@ -5790,6 +5793,7 @@
           "endOfResults": "Todos los resultados cargados",
           "resultCount": "Resultados: %1$d",
           "submitDescription": "Enviar búsqueda",
+          "noCredits": "No hay créditos visibles para esta persona.",
           "peopleReadOnly": "Los resultados de personas son de solo lectura"
         },
         "tvAccount": {
@@ -7245,6 +7249,7 @@
           "endOfResults": "Tous les résultats sont chargés",
           "resultCount": "Résultats : %1$d",
           "submitDescription": "Lancer la recherche",
+          "noCredits": "Aucun crédit visible n’est répertorié pour cette personne.",
           "peopleReadOnly": "Les résultats de personnes sont en lecture seule"
         },
         "tvAccount": {
@@ -8700,6 +8705,7 @@
           "endOfResults": "Todos os resultados foram carregados",
           "resultCount": "Resultados: %1$d",
           "submitDescription": "Enviar pesquisa",
+          "noCredits": "Não há créditos visíveis listados para esta pessoa.",
           "peopleReadOnly": "Os resultados de pessoas são somente leitura"
         },
         "tvAccount": {

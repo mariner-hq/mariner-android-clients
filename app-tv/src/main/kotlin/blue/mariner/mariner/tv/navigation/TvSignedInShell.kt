@@ -22,7 +22,9 @@ import blue.mariner.mariner.tv.TvSignedInProfile
 import blue.mariner.mariner.tv.account.TvAccountRoute
 import blue.mariner.mariner.tv.browse.TvBrowseRoute
 import blue.mariner.mariner.tv.components.TvSignedInNoticeBanner
+import blue.mariner.mariner.tv.discovery.LocalTvOpenPerson
 import blue.mariner.mariner.tv.discovery.TvItemDetailRoute
+import blue.mariner.mariner.tv.discovery.TvPersonDetailRoute
 import blue.mariner.mariner.tv.discovery.TvSearchRoute
 import blue.mariner.mariner.tv.discovery.TvSeasonDetailRoute
 import blue.mariner.mariner.tv.discovery.TvShowDetailRoute
@@ -124,6 +126,7 @@ private fun SignedInDestinations(
             contentFrame = destination.contentFrame
         ) {
             CompositionLocalProvider(
+                LocalTvOpenPerson provides { id -> openDetail(TvDestination.PersonDetail(id)) },
                 LocalViewModelStoreOwner provides
                     navigationViewModel.ownerFor(destinationScopeKey)
             ) {
@@ -144,6 +147,12 @@ private fun SignedInDestinations(
                             itemId = current.itemId,
                             onBack = navigateBack,
                             onPlay = play
+                        )
+                        is TvDestination.PersonDetail -> TvPersonDetailRoute(
+                            personId = current.personId,
+                            onBack = navigateBack,
+                            onOpenItem = openItem,
+                            onOpenShow = openShow
                         )
                         is TvDestination.ShowDetail -> TvShowDetailRoute(
                             showId = current.showId,
@@ -194,6 +203,7 @@ internal fun shouldRestoreContentFocusOnBack(
     return when (previousDestination) {
         TvDestination.Home -> selected == TvPrimaryDestination.Home
         is TvDestination.ItemDetail,
+        is TvDestination.PersonDetail,
         is TvDestination.ShowDetail,
         is TvDestination.SeasonDetail -> true
         TvDestination.Browse,

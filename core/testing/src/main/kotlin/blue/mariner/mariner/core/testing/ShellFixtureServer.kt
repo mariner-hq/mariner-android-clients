@@ -105,6 +105,10 @@ class ShellFixtureServer : Closeable {
         detailPayloads.publishItem(itemId, body)
     }
 
+    fun publishPersonResponses(id: String, person: String, credits: String) {
+        detailPayloads.publishPerson(id, person, credits)
+    }
+
     /** Replaces one show detail payload, including its seasons list. */
     fun publishShowDetailResponse(showId: String, body: String) {
         detailPayloads.publishShow(showId, body)
@@ -193,6 +197,7 @@ class ShellFixtureServer : Closeable {
         val body = staticResponses[route] ?: if (record.method == "GET") {
             detailPayloads.itemDetail(path) ?: detailPayloads.showDetail(path)
                 ?: detailPayloads.seasonDetail(path) ?: detailPayloads.seasonItems(path)
+                ?: detailPayloads.person(path)
         } else {
             null
         }

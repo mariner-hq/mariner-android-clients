@@ -70,6 +70,7 @@ fun TvItemDetailScreen(
     var backFocused by remember { mutableStateOf(false) }
     var readingFocused by remember(loadedId, contentGeneration) { mutableStateOf(false) }
     val listState = key(loadedId, contentGeneration) { rememberLazyListState() }
+    val credits = rememberCreditFocus(listState, readingFocus)
     val density = LocalDensity.current
     val currentState by rememberUpdatedState(state)
     val currentReadingFocused by rememberUpdatedState(readingFocused)
@@ -90,6 +91,7 @@ fun TvItemDetailScreen(
     }
     DisposableEffect(navigationScope?.state, loadedId) {
         val unregister = navigationScope?.state?.registerContentFocusEntry {
+            if (credits.restore()) return@registerContentFocusEntry true
             val latest = currentState
             val moved = when {
                 latest is TvItemDetailState.Loaded -> when {
@@ -115,12 +117,16 @@ fun TvItemDetailScreen(
                 return@onPreviewKeyEvent true
             }
             if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+            if (credits.active) return@onPreviewKeyEvent credits.handle(event.key)
             val detail = loadedDetail
             val viewportHeightPx = listState.layoutInfo.viewportSize.height
             val minStepPx = with(density) { MarinerSpacing.minTouchTarget.roundToPx() }
             val page = tvDetailReadingPagePx(viewportHeightPx, minStepPx)
             when (event.key) {
                 Key.DirectionDown -> {
+                    if ((!backFocused || detail.missing) && credits.enter()) {
+                        return@onPreviewKeyEvent true
+                    }
                     if (readingFocused) {
                         if (listState.canScrollForward) {
                             listState.dispatchRawDelta(page)
@@ -176,6 +182,7 @@ fun TvItemDetailScreen(
                 modifier = Modifier.fillMaxSize()
             )
             is TvItemDetailState.Loaded -> ItemDetailLoaded(
+                credits = credits,
                 detail = state.detail,
                 frame = frame,
                 listState = listState,
@@ -204,6 +211,7 @@ private fun restoreTopFocus(
 
 @Composable
 private fun ItemDetailLoaded(
+    credits: TvCreditFocus,
     detail: TvItemDetailUi,
     frame: TvDetailFrameMetrics,
     listState: LazyListState,
@@ -230,6 +238,7 @@ private fun ItemDetailLoaded(
     }
     val overview = detail.overview?.trim()?.takeIf(String::isNotEmpty)
     LaunchedEffect(detail.id, detail.missing) {
+        if (credits.restoring) return@LaunchedEffect
         if (!detail.missing) {
             playFocus.requestFocus()
         } else {
@@ -243,6 +252,7 @@ private fun ItemDetailLoaded(
         onReadingFocusChanged = onReadingFocusChanged
     ) {
         TvDetailList(
+            creditsFocus = credits,
             frame = frame,
             listState = listState,
             detailId = detail.id,

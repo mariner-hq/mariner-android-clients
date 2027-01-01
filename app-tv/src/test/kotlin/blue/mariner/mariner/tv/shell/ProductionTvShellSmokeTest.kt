@@ -16,6 +16,8 @@ import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText as matchesText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -48,8 +50,10 @@ import blue.mariner.mariner.tv.home.TV_HOME_REFRESH_TEST_TAG
 import blue.mariner.mariner.tv.home.TV_HOME_SIGNED_IN_TEST_TAG
 import blue.mariner.mariner.tv.login.TvLoginViewModel
 import blue.mariner.mariner.tv.navigation.TvNavigationViewModel
+import blue.mariner.mariner.tv.pressFocused
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -187,6 +191,58 @@ class ProductionTvShellSmokeTest {
         assertTrue(server.requestsTo("/api/v1/auth/me").isNotEmpty())
         val home = server.requestsTo("/api/v1/home")
         assertEquals(1, home.size)
+        assertRequestContract()
+    }
+
+    @Test
+    fun `credit opens scoped filmography and Back restores the exact title and crew member`() {
+        val detail = JSONObject(ShellWireFixtures.ITEM_DETAIL_JSON)
+        detail.put("cast", JSONArray("""[{"id":"c","person_id":"cast","name":"Lee"}]"""))
+        detail.put(
+            "crew",
+            JSONArray("""[{"id":"j","person_id":"director","name":"River","job":"Director"}]""")
+        )
+        server.publishItemDetailResponse(ShellWireFixtures.ITEM_ID, detail.toString())
+        server.publishPersonResponses(
+            "director",
+            """{"id":"director","name":"River","credit_count":2}""",
+            """
+            {"items":[
+              {"kind":"tv","show":${ShellWireFixtures.SHOW_SUMMARY_JSON}},
+              {"kind":"movie","item":${ShellWireFixtures.ITEM_SUMMARY_JSON}}
+            ],"total":2}
+            """.trimIndent()
+        )
+        val scenario = focusMovieDetails(Key.DirectionRight)
+        openFocused(context.getString(R.string.tvHome_details))
+        val play = context.getString(R.string.tvDetail_play)
+        awaitTitles(play)
+        composeRule.onNodeWithText(play).assertIsFocused()
+        val actor = composeRule.onNodeWithText("Lee")
+        val selected = composeRule.onAllNodes(matchesText("Lee") and isFocused())
+        repeat(5) {
+            if (selected.fetchSemanticsNodes().isEmpty()) {
+                composeRule.pressFocused(
+                    Key.DirectionDown
+                )
+            }
+        }
+        actor.assertIsFocused()
+        composeRule.pressFocused(Key.DirectionDown)
+        openFocused("River")
+        awaitTitles(ShellWireFixtures.ITEM_TITLE)
+        composeRule.pressFocused(Key.DirectionRight)
+        openFocused(ShellWireFixtures.ITEM_TITLE)
+        awaitTitles(play)
+        composeRule.onNodeWithText(play).assertIsFocused()
+        scenario.hardwareBack()
+        awaitTitles(ShellWireFixtures.ITEM_TITLE)
+        composeRule.onNodeWithText(ShellWireFixtures.ITEM_TITLE).assertIsFocused()
+        scenario.hardwareBack()
+        awaitTitles("River")
+        composeRule.onNodeWithText("River").assertIsFocused().assertIsDisplayed()
+        assertEquals(1, server.requestsTo("/api/v1/people/director").size)
+        assertEquals(1, server.requestsTo("/api/v1/people/director/credits").size)
         assertRequestContract()
     }
 
