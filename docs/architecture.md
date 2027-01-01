@@ -1170,8 +1170,10 @@ mirrored for RTL, with a localized source label, a bounded title,
 concise metadata, progress percentage and rounded-up remaining minutes when
 known, and Resume/Play plus Details actions using the existing playback and
 item/show routes. When focus moves to a card in the first shelf, the backdrop,
-title and metadata follow that card. The preview reuses the card artwork
-and hides the lead item's actions. Moving Up restores the lead item and its
+title and metadata follow that card. The preview reads only the cached Card
+rendition and hides the lead item's actions. It checks again on card delivery
+or session replacement, even when the namespace and path are unchanged.
+Moving Up restores the lead item and its
 actions. The promoted card is removed from its source shelf so its
 artwork is requested once, while remaining shelves stay lazy, bounded and
 keyed with stable focus identity. TV Home uses the 10-foot `MarinerTvTypography`

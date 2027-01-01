@@ -1,6 +1,8 @@
 package blue.mariner.mariner.core.design
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import blue.mariner.mariner.core.api.ArtworkFetchResult
@@ -143,6 +145,19 @@ class MarinerImageLoader(
     /** Clears cached images and cancels in-flight work for the current namespace. */
     fun clear() {
         cancelLoads(synchronized(lock) { clearLocked() })
+    }
+
+    /** Cache-only preview. Recheck when the owning image loads or the viewer session changes. */
+    @Composable
+    fun rememberCachedImage(
+        path: String?,
+        rendition: MarinerImageRendition,
+        revision: Int
+    ): ImageBitmap? {
+        val current = session
+        return remember(current, path, rendition, revision) {
+            path?.let { cachedImage(it, rendition, current) }
+        }
     }
 
     /** Returns a cached decoded image for the current namespace, if present. */
