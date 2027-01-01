@@ -19,6 +19,12 @@
     <string name="builtinThemes_turtleName">السلحفاة</string>
     <string name="builtinThemes_vaporwaveDescription">وردي وسماوي متوهجان على خلفية بنفسجية داكنة.</string>
     <string name="builtinThemes_vaporwaveName">أضواء النيون</string>
+    <string name="nativePlayer_audio">الصوت</string>
+    <string name="nativePlayer_automatic">تلقائي</string>
+    <string name="nativePlayer_channels">القنوات: %1$d</string>
+    <string name="nativePlayer_quality">أقصى دقة</string>
+    <string name="nativePlayer_speed">سرعة التشغيل</string>
+    <string name="nativePlayer_track">المسار %1$d</string>
     <string name="tvAccount_adminBadge">مسؤول</string>
     <string name="tvAccount_administrator">مسؤول</string>
     <string name="tvAccount_appearance">المظهر</string>
@@ -246,6 +252,10 @@
     <string name="tvPlayback_seekBackward">رجوع 10 ثوانٍ</string>
     <string name="tvPlayback_seekBarDescription">موضع البحث، %1$s من %2$s</string>
     <string name="tvPlayback_seekForward">تقدم 10 ثوانٍ</string>
+    <string name="tvPlayback_settingsTitle">إعدادات المشغّل</string>
+    <string name="tvPlayback_subtitlesOff">إيقاف</string>
+    <string name="tvPlayback_subtitlesSection">الترجمة</string>
+    <string name="tvPlayback_subtitlesSelected">محدد</string>
     <string name="tvPlayback_timeUnknown">مدة غير معروفة</string>
     <string name="tvPlayback_title">التشغيل</string>
     <string name="tvSearch_creditCount">الأعمال: %1$d</string>

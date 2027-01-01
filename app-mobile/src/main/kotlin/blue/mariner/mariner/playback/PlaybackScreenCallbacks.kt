@@ -1,5 +1,7 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.playback.NativeOption
+
 internal data class PlaybackScreenCallbacks(
     val onClose: () -> Unit,
     val onRetry: () -> Unit,
@@ -18,7 +20,8 @@ internal data class PlaybackScreenCallbacks(
     val onPreviewTrickplay: (Long) -> Unit,
     val onClearTrickplayPreview: () -> Unit,
     val onManageSubtitles: () -> Unit,
-    val onPlayNext: (String, String) -> Unit
+    val onPlayNext: (String, String) -> Unit,
+    val onNativeOption: (NativeOption) -> Unit = {}
 )
 
 /** Transport commands restart the idle deadline. Scrub and panel lifetimes own their own holds. */

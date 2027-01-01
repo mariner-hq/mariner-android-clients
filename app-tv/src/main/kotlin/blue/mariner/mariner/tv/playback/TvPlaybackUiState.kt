@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.playback
 
+import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackReason
@@ -28,7 +29,8 @@ data class TvPlaybackUiState(
     val durationMs: Long = 0L,
     val isPlaying: Boolean = false,
     val mode: PlaybackMode? = null,
-    val reason: PlaybackReason? = null
+    val reason: PlaybackReason? = null,
+    val nativeOptions: List<NativeOption> = emptyList()
 ) {
     val isFallback: Boolean
         get() = reason == PlaybackReason.PlaybackError &&

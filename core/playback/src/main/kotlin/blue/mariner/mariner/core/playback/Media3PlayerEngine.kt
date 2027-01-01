@@ -24,7 +24,8 @@ abstract class Media3PlayerEngine protected constructor(
     private val failureFrom: (Throwable) -> PlaybackEngineEvent.Failed = {
         media3PlaybackFailure(it)
     }
-) {
+) : NativeSettingsProvider {
+    final override val nativeSettings = NativePlaybackSettings()
     private val notifications = PlaybackEngineEvents()
     val events: Flow<PlaybackEngineEvent> = notifications.events
 
@@ -35,6 +36,17 @@ abstract class Media3PlayerEngine protected constructor(
     private var generation = 0L
 
     private inner class Listener(private val source: ExoPlayer) : Player.Listener {
+        override fun onEvents(player: Player, events: Player.Events) {
+            if (events.containsAny(
+                    Player.EVENT_TRACKS_CHANGED,
+                    Player.EVENT_PLAYBACK_PARAMETERS_CHANGED,
+                    Player.EVENT_AVAILABLE_COMMANDS_CHANGED
+                )
+            ) {
+                nativeSettings.refresh(source)
+            }
+        }
+
         private fun send(event: PlaybackEngineEvent) {
             if (source === player) notifications.send(event)
         }
@@ -76,6 +88,7 @@ abstract class Media3PlayerEngine protected constructor(
         listener = callbacks
         volume?.let { created.volume = it }
         created.addListener(callbacks)
+        nativeSettings.attach(created)
         surface?.player = created
         callbacks.onPlaybackStateChanged(created.playbackState)
         if (player === created && created.isPlaying) callbacks.onIsPlayingChanged(true)
@@ -153,6 +166,7 @@ abstract class Media3PlayerEngine protected constructor(
     private fun releaseCurrentPlayer() {
         val previous = player ?: return
         player = null
+        nativeSettings.attach(null)
         notifications.clear()
         listener?.let(previous::removeListener)
         listener = null

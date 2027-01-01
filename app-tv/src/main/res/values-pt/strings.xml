@@ -19,6 +19,12 @@
     <string name="builtinThemes_turtleName">Tartaruga</string>
     <string name="builtinThemes_vaporwaveDescription">Rosa e ciano neon sobre um fundo violeta escuro.</string>
     <string name="builtinThemes_vaporwaveName">Luzes de neon</string>
+    <string name="nativePlayer_audio">Áudio</string>
+    <string name="nativePlayer_automatic">Automática</string>
+    <string name="nativePlayer_channels">Canais: %1$d</string>
+    <string name="nativePlayer_quality">Resolução máxima</string>
+    <string name="nativePlayer_speed">Velocidade de reprodução</string>
+    <string name="nativePlayer_track">Faixa %1$d</string>
     <string name="tvAccount_adminBadge">ADMIN</string>
     <string name="tvAccount_administrator">Administrador</string>
     <string name="tvAccount_appearance">Aparência</string>
@@ -246,6 +252,10 @@
     <string name="tvPlayback_seekBackward">Voltar 10 segundos</string>
     <string name="tvPlayback_seekBarDescription">Posição de busca, %1$s de %2$s</string>
     <string name="tvPlayback_seekForward">Avançar 10 segundos</string>
+    <string name="tvPlayback_settingsTitle">Configurações do player</string>
+    <string name="tvPlayback_subtitlesOff">Desativadas</string>
+    <string name="tvPlayback_subtitlesSection">Legendas</string>
+    <string name="tvPlayback_subtitlesSelected">Selecionada</string>
     <string name="tvPlayback_timeUnknown">Duração desconhecida</string>
     <string name="tvPlayback_title">Reprodução</string>
     <string name="tvSearch_creditCount">Créditos: %1$d</string>

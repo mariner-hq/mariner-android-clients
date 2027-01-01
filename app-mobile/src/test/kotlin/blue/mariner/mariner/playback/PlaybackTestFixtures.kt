@@ -19,6 +19,7 @@ import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
@@ -43,6 +44,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -473,6 +475,7 @@ internal data class PrepareCall(
 )
 
 internal class FakePlaybackEngine : PlaybackEngine {
+    override val nativeOptions = MutableStateFlow<List<NativeOption>>(emptyList())
     private val eventFlow = MutableSharedFlow<PlaybackEngineEvent>(extraBufferCapacity = 64)
     override val events: Flow<PlaybackEngineEvent> = eventFlow
 

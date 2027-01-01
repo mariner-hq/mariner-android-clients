@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import android.content.Context
 import android.view.View
+import blue.mariner.mariner.core.playback.NativeSettingsProvider
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import kotlinx.coroutines.flow.Flow
@@ -11,7 +12,7 @@ import kotlinx.coroutines.flow.Flow
  * The ViewModel owns this engine across configuration changes and drives all
  * session, progress and auth decisions through it.
  */
-interface PlaybackEngine {
+interface PlaybackEngine : NativeSettingsProvider {
     val events: Flow<PlaybackEngineEvent>
 
     fun prepare(request: PlaybackMediaRequest, startPositionMs: Long, playWhenReady: Boolean)

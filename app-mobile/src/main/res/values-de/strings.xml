@@ -578,6 +578,12 @@
     <string name="login_title">Anmelden</string>
     <string name="login_username">Benutzername</string>
     <string name="login_usernamePlaceholder">Dein Benutzername</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automatisch</string>
+    <string name="nativePlayer_channels">Kanäle: %1$d</string>
+    <string name="nativePlayer_quality">Maximale Auflösung</string>
+    <string name="nativePlayer_speed">Wiedergabegeschwindigkeit</string>
+    <string name="nativePlayer_track">Spur %1$d</string>
     <string name="navigation_library">Mediathek</string>
     <string name="navigation_libraryEmptyMessage">Mediatheken auf deinem Server erscheinen hier. Füge in Mariner eine Mediathek hinzu und aktualisiere.</string>
     <string name="navigation_libraryEmptyTitle">Noch keine Mediatheken</string>

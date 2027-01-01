@@ -1093,6 +1093,9 @@ that crosses the cap.
   flavors exercise surface replacement, cancellation during a new load,
   stopped Activity startup and an HTTP 401 behind a burst of 128 player
   transitions with a stalled collector.
+- `NativePlaybackSettingsTest` covers independent audio and caption overrides,
+  unsupported and stale choices, resolution caps, speed and paused position.
+  Compose settings tests cover mobile selection and TV Back focus restoration.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,
   interaction extending it, ineligible reveal and persistent visibility, 6

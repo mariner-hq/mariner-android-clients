@@ -119,7 +119,9 @@ internal class PlaybackSessionController(
         onChanged = { if (!closed) publishState() },
         onUnauthorized = { handleUnauthorizedFailure() },
         onAutoPlayNext = { next -> emitAutoPlayNext(next) },
-        audioLanguage = { source?.probe?.audioLanguage }
+        audioLanguage = {
+            engine.nativeOptions?.value?.selectedAudioLanguage() ?: source?.probe?.audioLanguage
+        }
     )
 
     internal val subtitleRenderer = PlaybackSubtitleRenderer(
@@ -134,6 +136,7 @@ internal class PlaybackSessionController(
     )
 
     init {
+        observeAudioLanguage()
         scope.launch {
             sessionGateway.signOutFence.collect { account ->
                 if (account != observedAccount) {
@@ -172,6 +175,7 @@ internal class PlaybackSessionController(
             return
         }
         progressSync.reset(itemId, observedAccount)
+        engine.nativeSettings?.resetForItem()
         extrasEpoch += 1
         subtitleRenderer.reset()
         extras.resetForItem(itemId)

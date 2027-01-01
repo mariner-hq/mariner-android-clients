@@ -1,5 +1,6 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackReason
@@ -37,7 +38,8 @@ data class PlaybackUiState(
     val deliveredMode: String? = null,
     val isLocal: Boolean = false,
     val extras: PlaybackExtrasUi = PlaybackExtrasUi(),
-    val resumePrompt: PlaybackResumePromptUi? = null
+    val resumePrompt: PlaybackResumePromptUi? = null,
+    val nativeOptions: List<NativeOption> = emptyList()
 )
 
 internal fun playbackUiState(

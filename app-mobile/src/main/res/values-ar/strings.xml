@@ -578,6 +578,12 @@
     <string name="login_title">تسجيل الدخول</string>
     <string name="login_username">اسم المستخدم</string>
     <string name="login_usernamePlaceholder">اسم المستخدم</string>
+    <string name="nativePlayer_audio">الصوت</string>
+    <string name="nativePlayer_automatic">تلقائي</string>
+    <string name="nativePlayer_channels">القنوات: %1$d</string>
+    <string name="nativePlayer_quality">أقصى دقة</string>
+    <string name="nativePlayer_speed">سرعة التشغيل</string>
+    <string name="nativePlayer_track">المسار %1$d</string>
     <string name="navigation_library">المكتبة</string>
     <string name="navigation_libraryEmptyMessage">ستظهر المكتبات الموجودة على خادمك هنا. أضف مكتبة في Mariner ثم حدّث.</string>
     <string name="navigation_libraryEmptyTitle">لا توجد مكتبات بعد</string>

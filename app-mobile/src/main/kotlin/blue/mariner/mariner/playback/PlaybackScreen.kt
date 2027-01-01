@@ -19,6 +19,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.mariner.mariner.core.playback.NativeOption
 
 /** Auth-safe playback destination; owns lifecycle cleanup and background saves. */
 @Composable
@@ -33,6 +34,8 @@ fun PlaybackRoute(
     viewModel: PlaybackViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings = viewModel.playbackEngine.nativeSettings
+    val options = settings?.options?.collectAsStateWithLifecycle()?.value.orEmpty()
     val lifecycleOwner = LocalLifecycleOwner.current
     var videoBounds by remember { mutableStateOf<Rect?>(null) }
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
@@ -57,7 +60,8 @@ fun PlaybackRoute(
     }
     BackHandler(onBack = handleClose)
     PlaybackScreen(
-        state = state,
+        state = state.copy(nativeOptions = options),
+        onNativeOption = { settings?.select(it) },
         onClose = handleClose,
         onRetry = viewModel::retry,
         onTogglePlayPause = viewModel::togglePlayPause,
@@ -113,7 +117,8 @@ fun PlaybackScreen(
     onManageSubtitles: () -> Unit = {},
     onPlayNext: (String, String) -> Unit = { _, _ -> },
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) },
-    videoBounds: Rect? = null
+    videoBounds: Rect? = null,
+    onNativeOption: (NativeOption) -> Unit = {}
 ) {
     val context = LocalContext.current
     val accessibilityManager = remember(context) {
@@ -140,6 +145,7 @@ fun PlaybackScreen(
     PlaybackScreenContent(
         state = state,
         callbacks = PlaybackScreenCallbacks(
+            onNativeOption = onNativeOption,
             onClose = onClose,
             onRetry = onRetry,
             onTogglePlayPause = onTogglePlayPause,

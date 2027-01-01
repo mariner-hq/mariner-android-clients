@@ -19,6 +19,12 @@
     <string name="builtinThemes_turtleName">Schildkröte</string>
     <string name="builtinThemes_vaporwaveDescription">Neonpink und Cyan auf dunklem Violett.</string>
     <string name="builtinThemes_vaporwaveName">Neonlicht</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automatisch</string>
+    <string name="nativePlayer_channels">Kanäle: %1$d</string>
+    <string name="nativePlayer_quality">Maximale Auflösung</string>
+    <string name="nativePlayer_speed">Wiedergabegeschwindigkeit</string>
+    <string name="nativePlayer_track">Spur %1$d</string>
     <string name="tvAccount_adminBadge">ADMIN</string>
     <string name="tvAccount_administrator">Administrator</string>
     <string name="tvAccount_appearance">Darstellung</string>
@@ -246,6 +252,10 @@
     <string name="tvPlayback_seekBackward">10 Sekunden zurück</string>
     <string name="tvPlayback_seekBarDescription">Suchposition, %1$s von %2$s</string>
     <string name="tvPlayback_seekForward">10 Sekunden vor</string>
+    <string name="tvPlayback_settingsTitle">Player-Einstellungen</string>
+    <string name="tvPlayback_subtitlesOff">Aus</string>
+    <string name="tvPlayback_subtitlesSection">Untertitel</string>
+    <string name="tvPlayback_subtitlesSelected">Ausgewählt</string>
     <string name="tvPlayback_timeUnknown">Unbekannte Dauer</string>
     <string name="tvPlayback_title">Wiedergabe</string>
     <string name="tvSearch_creditCount">Mitwirkungen: %1$d</string>

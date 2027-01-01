@@ -20,6 +20,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.NativeSetting
 import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import org.junit.Assert.assertEquals
@@ -34,6 +36,28 @@ import org.robolectric.shadows.ShadowDialog
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w360dp-h640dp")
 internal class PlaybackSettingsNavigationTest : PlaybackControlsFixture() {
+    @Test
+    fun `audio and speed change inside settings without transport actions`() {
+        val controls = controls()
+        val audio = NativeOption(NativeSetting.Audio, false, 2, label = "Commentary")
+        val speed = NativeOption(NativeSetting.Speed, false, speed = 1.5f)
+        val changes = mutableListOf<NativeOption>()
+        setPlaybackContent {
+            PlaybackScreenContent(
+                state = playingVideo.copy(nativeOptions = listOf(audio, speed)),
+                callbacks = playbackCallbacks.copy(onNativeOption = { changes.add(it) }),
+                controls = controls,
+                touchExplorationEnabled = false
+            )
+        }
+        composeRule.onNodeWithContentDescription(
+            context.getString(R.string.playback_settingsOpenDescription)
+        ).performClick()
+        composeRule.onNodeWithText("Commentary", substring = true).performScrollTo().performClick()
+        composeRule.onNodeWithText("1.5×").performScrollTo().performClick()
+        composeRule.runOnIdle { assertEquals(listOf(audio, speed), changes) }
+    }
+
     @Test
     @Config(qualifiers = "w640dp-h360dp")
     fun `compact landscape fills dark surface and settings sheet stays reachable`() {

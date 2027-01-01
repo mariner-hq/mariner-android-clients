@@ -45,6 +45,8 @@ internal fun TvPlaybackHeader(
     horizontalInset: Dp,
     topInset: Dp,
     closeFocus: FocusRequester,
+    settingsFocus: FocusRequester,
+    onSettings: (() -> Unit)?,
     onClose: () -> Unit
 ) {
     val media = playbackMediaColors()
@@ -80,6 +82,19 @@ internal fun TvPlaybackHeader(
                         ),
                         style = MaterialTheme.typography.bodyLarge,
                         color = media.mutedContent
+                    )
+                }
+            }
+            if (onSettings != null) {
+                TvMediaButton(
+                    label = stringResource(R.string.tvPlayback_settingsTitle),
+                    onClick = onSettings,
+                    modifier = Modifier.focusRequester(settingsFocus)
+                ) { tint ->
+                    MarinerIconGlyph(
+                        MarinerIcon.Settings,
+                        Modifier.size(MarinerSpacing.xxl),
+                        tint = tint
                     )
                 }
             }

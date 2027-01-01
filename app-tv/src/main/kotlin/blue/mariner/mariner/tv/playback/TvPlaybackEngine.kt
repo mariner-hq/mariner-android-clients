@@ -2,12 +2,13 @@ package blue.mariner.mariner.tv.playback
 
 import android.content.Context
 import android.view.View
+import blue.mariner.mariner.core.playback.NativeSettingsProvider
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import kotlinx.coroutines.flow.Flow
 
 /** App-facing Media3 playback engine seam testable with fakes. */
-interface TvPlaybackEngine {
+interface TvPlaybackEngine : NativeSettingsProvider {
     val events: Flow<TvPlaybackEngineEvent>
 
     fun prepare(request: PlaybackMediaRequest, startPositionMs: Long, playWhenReady: Boolean)
@@ -31,4 +32,9 @@ interface TvPlaybackEngine {
     fun detachSurface(surface: View)
 
     fun release()
+}
+
+internal fun TvPlaybackEngine.isBeyondSeekWindow(engineTargetMs: Long): Boolean {
+    val seekableEnd = seekableEndMs() ?: durationMs().takeIf { it > 0L }
+    return seekableEnd != null && engineTargetMs > seekableEnd
 }

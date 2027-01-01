@@ -578,6 +578,12 @@
     <string name="login_title">Se connecter</string>
     <string name="login_username">Nom d\'utilisateur</string>
     <string name="login_usernamePlaceholder">Votre nom d\'utilisateur</string>
+    <string name="nativePlayer_audio">Audio</string>
+    <string name="nativePlayer_automatic">Automatique</string>
+    <string name="nativePlayer_channels">Canaux : %1$d</string>
+    <string name="nativePlayer_quality">Résolution maximale</string>
+    <string name="nativePlayer_speed">Vitesse de lecture</string>
+    <string name="nativePlayer_track">Piste %1$d</string>
     <string name="navigation_library">Bibliothèque</string>
     <string name="navigation_libraryEmptyMessage">Les bibliothèques de votre serveur apparaîtront ici. Ajoutez une bibliothèque dans Mariner et actualisez.</string>
     <string name="navigation_libraryEmptyTitle">Aucune bibliothèque pour le moment</string>
