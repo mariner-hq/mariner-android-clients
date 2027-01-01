@@ -1,6 +1,8 @@
 package blue.mariner.mariner.navigation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,9 +28,12 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -195,12 +200,14 @@ private fun MarinerBottomBarItem(
     modifier: Modifier = Modifier
 ) {
     val (tint, wash) = MarinerNavigationChrome.itemColors(selected)
+    val interactions = remember { MutableInteractionSource() }
     Box(
         modifier = modifier
             .heightIn(min = MarinerSpacing.minTouchTarget)
-            .navigationSelection(wash)
             .selectable(
                 selected = selected,
+                interactionSource = interactions,
+                indication = null,
                 onClick = onClick,
                 role = Role.Tab
             )
@@ -212,6 +219,13 @@ private fun MarinerBottomBarItem(
             .testTag("nav-tab-${destination.name}"),
         contentAlignment = Alignment.Center
     ) {
+        // Clip the fill and press feedback together, leaving long captions their full width.
+        Box(
+            Modifier.matchParentSize()
+                .clip(MarinerNavigationChrome.BarSurfaceShape)
+                .background(wash)
+                .indication(interactions, ripple())
+        )
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(MarinerSpacing.xs / 2)

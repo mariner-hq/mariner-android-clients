@@ -500,7 +500,7 @@ that crosses the cap.
   targets across all five tabs, RTL bounds, compact landscape rail reachability
   and hidden navigation during immersive playback and live parties.
   Navigation visual-finish tests verify the floating capsule bottom surface and
-  rail, capsule corner silhouette and selection-highlight rendered tones with
+  rail, the capsule silhouette of both the bar and its selected tab, and rendered tones with
   clear selected/unselected channel separation, deliberate highlight breathing
   room inside the surface, full icon-and-label selection bounds on a 411dp
   phone, default 360dp adaptive icon-only selection with visible selected title,

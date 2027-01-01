@@ -169,9 +169,14 @@ class NavigationVisualFinishTest {
             selected
         )
         assertColorClose(
-            "selection fill extends to the rounded shoulder",
-            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height, true),
+            "the selected tab follows the capsule arc, leaving the corner clear",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
             highlightCorner
+        )
+        assertColorClose(
+            "selection fill reaches the middle of the rounded end",
+            navigationTone(0.5f, selected = true),
+            sampleColor(bitmap, root, selectedItem.left + 5f * density, selectedItem.center.y)
         )
         assertColorClose(
             "unselected tab stays on bar surface",
@@ -247,6 +252,16 @@ class NavigationVisualFinishTest {
         val selectedItem = composeRule.onNodeWithTag("nav-tab-Search")
             .fetchSemanticsNode().boundsInRoot
         val selected = navigationItemBackground(density, bitmap, root, selectedItem)
+        assertColorClose(
+            "compact selection keeps the same capsule silhouette",
+            navigationTone((selectedItem.top + 5f * density - surface.top) / surface.height),
+            sampleColor(
+                bitmap,
+                root,
+                selectedItem.left + 5f * density,
+                selectedItem.top + 5f * density
+            )
+        )
         val unselectedItem = composeRule.onNodeWithTag("nav-tab-Account")
             .fetchSemanticsNode().boundsInRoot
         val unselected = navigationItemBackground(density, bitmap, root, unselectedItem)
