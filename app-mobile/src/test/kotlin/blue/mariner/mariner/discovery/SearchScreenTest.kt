@@ -476,10 +476,11 @@ class SearchScreenTest {
             .assertIsDisplayed()
         composeRule.onNodeWithText(context.getString(R.string.search_suggestion, "arrivals"))
             .assertIsDisplayed()
+        assertEquals(1, loadMores)
         composeRule.onNodeWithText(context.getString(R.string.common_loadMore))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(1, loadMores)
+        assertEquals(2, loadMores)
     }
 
     @Test
@@ -503,11 +504,13 @@ class SearchScreenTest {
             )
         }
 
+        composeRule.waitForIdle()
+        assertEquals(1, loadMores)
         composeRule.onNodeWithTag("search-load-more")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(1, loadMores)
+        assertEquals(2, loadMores)
 
         state = state.copy(
             result = (state.result as SearchResultState.Success).copy(isLoadingMore = true)
@@ -526,10 +529,11 @@ class SearchScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(R.string.search_loadMoreFailed))
             .assertIsDisplayed()
+        assertEquals(2, loadMores)
         composeRule.onNodeWithText(context.getString(R.string.common_tryAgain))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(2, loadMores)
+        assertEquals(3, loadMores)
 
         state = state.copy(
             result = (state.result as SearchResultState.Success).copy(
@@ -655,10 +659,11 @@ class SearchScreenTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(R.string.search_resultCountShown, 1))
             .assertIsDisplayed()
+        assertEquals(1, loadMores)
         composeRule.onNodeWithTag("search-load-more")
             .assertIsDisplayed()
             .performClick()
-        assertEquals(1, loadMores)
+        assertEquals(2, loadMores)
     }
 
     @Test

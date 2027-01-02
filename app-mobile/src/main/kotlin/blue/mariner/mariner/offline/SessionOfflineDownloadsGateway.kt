@@ -51,8 +51,38 @@ class SessionOfflineDownloadsGateway(
             return OfflineSyncOutcome.Success(emptySyncResult())
         }
         val client = sessionGateway.downloadClient(fence) ?: return syncUnauthorized()
+        val existingRows: List<OfflineDownloadEntity>
         val responses = try {
-            client.downloads()
+            val first = client.downloads()
+            if (sessionGateway.currentSignOutFence() != fence) return syncUnauthorized()
+            if (first.any { it.userId != key.accountId }) {
+                return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
+            }
+            val local = repository.listDownloads(key.serverKey, key.accountId)
+            val identities = first.associate { it.id to it.mediaItemId }
+            // Removing an earlier row between offset pages can silently skip a download.
+            // Confirm the entire identity set before changing files, rows or scheduled work.
+            if (local.any { !it.isOriginal && identities[it.downloadId] != it.itemId }) {
+                if (sessionGateway.currentSignOutFence() != fence) return syncUnauthorized()
+                val confirmed = client.downloads()
+                if (sessionGateway.currentSignOutFence() != fence) return syncUnauthorized()
+                if (confirmed.any { it.userId != key.accountId }) {
+                    return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
+                }
+                if (confirmed.associate { it.id to it.mediaItemId } != identities) {
+                    return syncFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_LIST_CHANGED)
+                }
+                // A transfer can finish or be cancelled while the second scan is in flight.
+                existingRows = repository.listDownloads(key.serverKey, key.accountId)
+                val localIds = local.associate { it.itemId to it.downloadId }
+                if (existingRows.associate { it.itemId to it.downloadId } != localIds) {
+                    return syncFailure(OfflineDownloadLocalErrorCodes.DOWNLOAD_LIST_CHANGED)
+                }
+                confirmed
+            } else {
+                existingRows = local
+                first
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {
@@ -62,14 +92,11 @@ class SessionOfflineDownloadsGateway(
         if (repository.isPurgePending(key.serverKey, key.accountId)) {
             return OfflineSyncOutcome.Success(emptySyncResult())
         }
-        val valid = responses.filter { it.id.isNotBlank() && it.mediaItemId.isNotBlank() }
-        if (valid.any { it.userId != key.accountId }) {
-            return syncFailure(OfflineDownloadLocalErrorCodes.ACCOUNT_MISMATCH)
-        }
-        val metadataList = valid.map { OfflineDownloadMetadataMapper.map(it, key) }
-        val result = sync.sync(key, metadataList)
-        val hasDownloads = metadataList.isNotEmpty() ||
-            repository.listDownloads(key.serverKey, key.accountId).any { it.isOriginal }
+        val metadataList = responses.map { OfflineDownloadMetadataMapper.map(it, key) }
+        val result = sync.sync(key, metadataList, existingRows) {
+            sessionGateway.currentSignOutFence() == fence
+        } ?: return syncUnauthorized()
+        val hasDownloads = metadataList.isNotEmpty() || existingRows.any { it.isOriginal }
         if (hasDownloads && sessionGateway.currentSignOutFence() == fence) {
             playbackWork.enqueue(key, refresh = true)
         }
@@ -208,6 +235,8 @@ class SessionOfflineDownloadsGateway(
             positionSeconds,
             durationSeconds,
             completed,
+            // A captured player writer carries a profile-evaluated sample.
+            completionEvaluated = writer != null,
             isCurrent = { sessionGateway.currentSignOutFence() == fence },
             schedule = { playbackWork.enqueue(key) }
         )

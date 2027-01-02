@@ -29,12 +29,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -53,6 +59,7 @@ import blue.mariner.mariner.tv.components.TvNoticeBanner
 import blue.mariner.mariner.tv.components.tvActionFocusRing
 import blue.mariner.mariner.tv.components.tvRowFocus
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
+import kotlinx.coroutines.flow.first
 
 @Composable
 internal fun TvSearchResults(
@@ -82,6 +89,12 @@ internal fun TvSearchResults(
     }
     val loadMoreFocus = remember { FocusRequester() }
     var loadMoreRequested by remember { mutableStateOf(false) }
+    var entered by remember(result.suggestion) { mutableStateOf(false) }
+    val prefetch = rememberPagePrefetch(
+        result.items.size.takeIf { it > 0 } ?: result.people.size,
+        result.hasMore && !result.isLoadingMore && result.loadMoreError == null,
+        onLoadMore
+    )
     val hasLoadedResults = result.items.isNotEmpty() || result.people.isNotEmpty()
     val resultCount = result.total.takeIf { it > 0 }
         ?: (result.items.size + result.people.size).toLong()
@@ -94,6 +107,8 @@ internal fun TvSearchResults(
         result.hasMore,
         result.nextOffset
     ) {
+        if (entered && !loadMoreRequested) return@LaunchedEffect
+        entered = true
         val firstResultFocus = when {
             result.suggestion != null && (focusedKey == null || result.items.isEmpty()) ->
                 suggestionFocus
@@ -102,11 +117,12 @@ internal fun TvSearchResults(
         }
         val returningToPager = !result.isLoadingMore &&
             result.hasMore &&
-            (loadMoreRequested || result.loadMoreError != null)
+            loadMoreRequested
         if (!result.isLoadingMore) loadMoreRequested = false
         if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
         val personIndex = openedPerson?.let { id -> result.people.indexOfFirst { it.id == id } }
         if (personIndex != null && personIndex >= 0) {
+            peopleShelf.awaitLayout(personIndex)
             if (peopleShelf.layoutInfo.visibleItemsInfo.none { it.index == personIndex }) {
                 peopleShelf.scrollToItem(personIndex)
             }
@@ -115,10 +131,11 @@ internal fun TvSearchResults(
         } else if (returningToPager) {
             loadMoreFocus.requestFocus()
         } else {
-            if (firstResultFocus == itemFocus &&
-                shelf.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }
-            ) {
-                shelf.scrollToItem(targetIndex)
+            if (firstResultFocus == itemFocus) {
+                shelf.awaitLayout(targetIndex)
+                if (shelf.layoutInfo.visibleItemsInfo.none { it.index == targetIndex }) {
+                    shelf.scrollToItem(targetIndex)
+                }
             }
             firstResultFocus.requestFocus()
         }
@@ -133,6 +150,15 @@ internal fun TvSearchResults(
     }
     Column(
         modifier = modifier
+            .onPreviewKeyEvent { event ->
+                if (loadMoreRequested && event.type == KeyEventType.KeyDown) {
+                    when (event.key) {
+                        Key.DirectionLeft, Key.DirectionRight, Key.DirectionUp, Key.DirectionDown ->
+                            loadMoreRequested = false
+                    }
+                }
+                false
+            }
             .verticalScroll(rememberScrollState())
             .padding(horizontal = MarinerSpacing.lg, vertical = MarinerSpacing.xs),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.sm)
@@ -196,6 +222,7 @@ internal fun TvSearchResults(
                                 if (it.isFocused) {
                                     focusedIndex = index
                                     focusedKey = item.dedupeKey
+                                    prefetch(index, 2)
                                 }
                             }
                     )
@@ -240,7 +267,10 @@ internal fun TvSearchResults(
                     }
                     TvSearchPerson(
                         person,
-                        Modifier.width(width).tvRowFocus(index > 0).then(target),
+                        Modifier.width(width).tvRowFocus(index > 0).then(target)
+                            .onFocusChanged {
+                                if (it.isFocused && result.items.isEmpty()) prefetch(index, 2)
+                            },
                         action
                     )
                 }
@@ -274,6 +304,10 @@ internal fun TvSearchResults(
             )
         }
     }
+}
+
+private suspend fun LazyListState.awaitLayout(index: Int) {
+    snapshotFlow { layoutInfo.totalItemsCount }.first { it > index }
 }
 
 /** Fit whole cards at rest so a partial face or title never sits at the screen edge. */

@@ -11,6 +11,7 @@ import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
 import blue.mariner.mariner.core.playback.PlaybackMarkerSource
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
+import blue.mariner.mariner.core.playback.toPlaybackMarkersResponse
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull

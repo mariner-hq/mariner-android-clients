@@ -21,7 +21,10 @@ internal data class PlaybackScreenCallbacks(
     val onClearTrickplayPreview: () -> Unit,
     val onManageSubtitles: () -> Unit,
     val onPlayNext: (String, String) -> Unit,
-    val onNativeOption: (NativeOption) -> Unit = {}
+    val onNativeOption: (NativeOption) -> Unit = {},
+    val onEpisode: (EpisodeIntent) -> Unit = {},
+    val onMinimize: (() -> Unit)? = null,
+    val onPictureInPicture: (() -> Unit)? = null
 )
 
 /** Transport commands restart the idle deadline. Scrub and panel lifetimes own their own holds. */
@@ -34,6 +37,10 @@ internal fun PlaybackScreenCallbacks.withTransportActivity(
     }
     return copy(
         onRetry = transport(onRetry),
+        onEpisode = {
+            controls.onInteraction()
+            onEpisode(it)
+        },
         onTogglePlayPause = transport(onTogglePlayPause),
         onSeek = { position ->
             controls.onInteraction()

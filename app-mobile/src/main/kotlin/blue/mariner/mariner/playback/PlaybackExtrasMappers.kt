@@ -1,17 +1,10 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.ItemDetail
-import blue.mariner.mariner.core.api.MarkerDto
-import blue.mariner.mariner.core.api.MarkersResponse
 import blue.mariner.mariner.core.api.SubtitleCandidateResponse
 import blue.mariner.mariner.core.api.SubtitleResponse
 import blue.mariner.mariner.core.api.TrickplayFrame
 import blue.mariner.mariner.core.api.TrickplayManifestResponse
-import blue.mariner.mariner.core.playback.PlaybackMarker
-import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
-import blue.mariner.mariner.core.playback.PlaybackMarkerKind
-import blue.mariner.mariner.core.playback.PlaybackMarkerSource
-import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.PlaybackTrickplayFrame
@@ -55,30 +48,6 @@ internal fun SubtitleCandidateResponse.toPlaybackSubtitleCandidate(): PlaybackSu
     )
 }
 
-/** Maps server markers, dropping unknown kinds or sources and malformed entries. */
-internal fun MarkersResponse.toPlaybackMarkersResponse(): PlaybackMarkersResponse {
-    val mapped = markers.mapNotNull { it.toPlaybackMarker() }
-    return PlaybackMarkersResponse(
-        markers = mapped,
-        analysisStatus = PlaybackMarkerAnalysisState.fromWire(analysisStatus)
-    )
-}
-
-internal fun MarkerDto.toPlaybackMarker(): PlaybackMarker? {
-    if (id.isBlank()) return null
-    val kind = PlaybackMarkerKind.fromWire(kind) ?: return null
-    val source = PlaybackMarkerSource.fromWire(source) ?: return null
-    return PlaybackMarker(
-        id = id,
-        kind = kind,
-        startSeconds = startSeconds,
-        endSeconds = endSeconds,
-        title = title,
-        source = source,
-        confidence = confidence
-    )
-}
-
 /** Maps the trickplay manifest DTO into the core model; invalid values stay invalid. */
 internal fun TrickplayManifestResponse.toPlaybackTrickplayManifest(): PlaybackTrickplayManifest =
     PlaybackTrickplayManifest(
@@ -118,6 +87,19 @@ private fun Long.toSafeFrameOffset(): Int = when {
 }
 
 /** Maps the guarded next-up item fields including server missing_since. */
+internal fun ItemDetail?.toNextUpFetchResult(): PlaybackNextUpFetchResult {
+    if (this == null) return PlaybackNextUpFetchResult.None
+    return PlaybackNextUpFetchResult.Available(
+        PlaybackNextUpDetails(
+            item = toPlaybackNextUpItem(),
+            posterUrl = posterUrl,
+            backdropUrl = backdropUrl,
+            runtimeMinutes = runtime,
+            episodeNumber = episodeNumber
+        )
+    )
+}
+
 internal fun ItemDetail.toPlaybackNextUpItem(): PlaybackNextUpItem = PlaybackNextUpItem(
     id = id,
     title = title,

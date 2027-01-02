@@ -2,10 +2,12 @@ package blue.mariner.mariner.tv
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import blue.mariner.mariner.core.api.AuthCredentialsProvider
+import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackSyncResponse
+import blue.mariner.mariner.core.playback.EpisodeAction
+import blue.mariner.mariner.core.playback.EpisodeNavigationState
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -22,9 +24,12 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -37,6 +42,56 @@ class TvPlaybackViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `TV audio description survives replacement seek and foreground without another launch`() =
+        runTest {
+            val gateway = pendingHlsGateway()
+            gateway.technicalInfoHandler = {
+                sampleTvTechnicalInfo(container = "unsupported").copy(
+                    audioTracks = listOf(
+                        AudioTrackResponse(3),
+                        AudioTrackResponse(19, language = "fr", visualImpaired = true)
+                    ),
+                    preferredAudioIndex = 3,
+                    hlsAudioSelection = true
+                )
+            }
+            gateway.snapshot = PlaybackSyncResponse(
+                1,
+                "user-1",
+                1,
+                sampleTvPlaybackState(positionSeconds = 30.0),
+                "current",
+                true,
+                "launch"
+            )
+            val engine = FakeTvPlaybackEngine()
+            val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+            player.loadAndAwaitPrepare(engine, "HLS")
+            val ready = player.emitReadyAndAwaitState(engine)
+            engine.positionMs = 6_750
+            player.switchAudio(ready.nativeOptions.single { it.selected })
+            player.switchAudio(ready.nativeOptions.single { it.audioDescription })
+            awaitTvCondition { engine.prepares.size == 2 }
+            assertTrue(engine.prepares.last().playWhenReady)
+            val switched = player.emitReadyAndAwaitState(engine)
+            assertEquals(19L, switched.nativeOptions.single { it.selected }.serverAudioIndex)
+            player.togglePlayPause()
+            player.seekTo(10_000)
+            awaitTvCondition { engine.prepares.size == 3 }
+            engine.positionMs = 0
+            player.emitReadyAndAwaitState(engine)
+            player.onBackground()
+            player.onForeground()
+            awaitTvCondition { engine.prepares.size == 4 }
+            assertFalse(engine.prepares.last().playWhenReady)
+            val requests = gateway.startHlsRequests
+            assertEquals(listOf(3L, 19L, 19L, 19L), requests.map { it.audioIndex })
+            assertEquals(listOf(30.0, 36.75, 10.0, 10.0), requests.map { it.startSeconds })
+            assertEquals(listOf(true), gateway.launches)
+            assertEquals(3, gateway.endHlsRequests.size)
+        }
 
     @Test
     fun `late final after same viewer signs in again cannot invalidate Home`() = runTest {
@@ -438,6 +493,74 @@ class TvPlaybackViewModelTest {
     }
 
     @Test
+    fun `TV retry after a pending probe starts HLS with the preferred second track`() = runTest {
+        val gateway = pendingProbeGateway()
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        player.loadAndAwaitPrepare(engine, "HLS")
+        engine.emit(TvPlaybackEngineEvent.Failed(statusCode = 500))
+        player.uiState.awaitTvState { it.phase is TvPlaybackUiPhase.Failed }
+
+        gateway.technicalInfoHandler = {
+            sampleTvTechnicalInfo(container = "unsupported").copy(
+                audioTracks = listOf(AudioTrackResponse(2), AudioTrackResponse(7)),
+                preferredAudioIndex = 7L,
+                hlsAudioSelection = true
+            )
+        }
+        player.retry()
+        awaitTvCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(null, 7L), gateway.startHlsRequests.map { it.audioIndex })
+        player.close()
+    }
+
+    @Test
+    fun `TV retains server audio index during a backward HLS seek`() = runTest {
+        val gateway = pendingHlsGateway()
+        gateway.technicalInfoHandler = {
+            sampleTvTechnicalInfo(container = "unsupported").copy(
+                audioTracks = listOf(AudioTrackResponse(2), AudioTrackResponse(7)),
+                preferredAudioIndex = 7L,
+                hlsAudioSelection = true
+            )
+        }
+        val engine = FakeTvPlaybackEngine()
+        val player = createTvPlaybackViewModel(context, gateway = gateway, engine = engine)
+        player.loadAndAwaitPrepare(engine, "HLS")
+        player.emitReadyAndAwaitState(engine)
+        player.seekTo(10_000L)
+        awaitTvCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(7L, 7L), gateway.startHlsRequests.map { it.audioIndex })
+        assertEquals(listOf(30.0, 10.0), gateway.startHlsRequests.map { it.startSeconds })
+    }
+
+    @Test
+    fun `profile controls the TV floor and the tick that bypasses throttling`() = runTest {
+        val gateway = FakeTvGateway().apply {
+            profile = blue.mariner.mariner.core.playback.PlaybackProfile(25, 75)
+        }
+        val engine = FakeTvPlaybackEngine()
+        val ticker = FakeTvPlaybackTicker()
+        val player = createTvPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            ticker = ticker
+        )
+        player.loadAndAwaitPrepare(engine, "Movie")
+        engine.duration = 100_000L
+        player.emitReadyAndAwaitState(engine)
+        for (position in listOf(24_000L, 25_000L, 74_000L, 75_000L)) {
+            engine.positionMs = position
+            ticker.tick()
+            awaitTvCondition { player.uiState.value.positionMs == position }
+        }
+        awaitTvCondition { gateway.updateRequests.size >= 3 }
+        val saved = gateway.updateRequests.map { it.second.positionSeconds }
+        assertEquals(listOf(25.0, 74.0, 75.0), saved)
+    }
+
+    @Test
     fun `periodic progress throttles completion bypasses and final save is deduplicated`() =
         runTest {
             val gateway = FakeTvGateway()
@@ -662,21 +785,57 @@ class TvPlaybackViewModelTest {
 
     @Test
     fun `cleanup cannot use a replacement client for the same account`() = runTest {
-        fun client() = MarinerApiClient(
-            "https://media.example.com",
-            AuthCredentialsProvider {
-                null
+        MockWebServer().use { server ->
+            val item = """{"id":"item-1","library_id":"lib","season_id":"s","episode_number":2}"""
+            server.enqueue(MockResponse.Builder().body(item).build())
+            repeat(2) { server.enqueue(MockResponse.Builder().code(204).build()) }
+            server.start()
+            val url = server.url("/").toString()
+            val sessions = FakeTvSessionGateway(testTvSession(serverUrl = url)).apply {
+                client = MarinerApiClient(url)
             }
-        )
-        val sessions = FakeTvSessionGateway().apply { client = client() }
-        val gateway = pendingHlsGateway()
-        val engine = FakeTvPlaybackEngine()
-        val viewModel = createTvPlaybackViewModel(context, gateway, sessions, engine)
-        viewModel.loadAndAwaitPrepare(engine, "Movie")
-        sessions.client = client()
-        viewModel.close()
-        assertEquals(1, engine.releaseCount)
-        assertTrue(gateway.endHlsRequests.isEmpty())
+            val gateway = pendingHlsGateway()
+            val engine = FakeTvPlaybackEngine()
+            val viewModel = createTvPlaybackViewModel(context, gateway, sessions, engine)
+            viewModel.loadAndAwaitPrepare(engine, "Episode")
+            val holder = checkNotNull(viewModel.episodeNavigation.value)
+            val navigation = holder.navigation
+            navigation.state.awaitTvState {
+                it.episode &&
+                    it.next == EpisodeAction.Unavailable &&
+                    it.previous == EpisodeAction.Unavailable &&
+                    server.requestCount == 3
+            }
+            viewModel.load("item-1", "Updated")
+            assertSame(holder, viewModel.episodeNavigation.value)
+            sessions.client = MarinerApiClient(url)
+            navigation.open()
+            assertFalse(navigation.state.value.open)
+            viewModel.close()
+            assertEquals(EpisodeNavigationState(), navigation.state.value)
+            assertNull(viewModel.episodeNavigation.value)
+            assertEquals(1, engine.releaseCount)
+            assertTrue(gateway.endHlsRequests.isEmpty())
+            assertEquals(3, server.requestCount)
+        }
+    }
+
+    @Test
+    fun `episode lookup expiry stops playback through the captured session`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(MockResponse.Builder().code(401).build())
+            server.start()
+            val url = server.url("/").toString()
+            val sessions = FakeTvSessionGateway(testTvSession(serverUrl = url)).apply {
+                client = MarinerApiClient(url)
+            }
+            val player = createTvPlaybackViewModel(context, sessionGateway = sessions)
+            player.load("item-1", "Episode")
+            sessions.notice.awaitTvState { it == SessionNotice.SessionExpired }
+            assertEquals(1, sessions.unauthorizedCalls)
+            assertNull(player.episodeNavigation.value)
+            player.close()
+        }
     }
 
     @Test

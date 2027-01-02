@@ -3,7 +3,9 @@ package blue.mariner.mariner.playback
 import android.content.Context
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityManager
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -19,7 +21,10 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import blue.mariner.mariner.MainActivity
+import blue.mariner.mariner.R
 import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.withServerAudio
 
 /** Auth-safe playback destination; owns lifecycle cleanup and background saves. */
 @Composable
@@ -31,17 +36,30 @@ fun PlaybackRoute(
     onPlayNext: (String, String) -> Unit = { _, _ -> },
     onGoHome: () -> Unit = {},
     onOpenDetails: (String) -> Unit = {},
-    viewModel: PlaybackViewModel = hiltViewModel()
+    viewModel: PlaybackViewModel = hiltViewModel(),
+    onMinimize: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val settings = viewModel.playbackEngine.nativeSettings
     val options = settings?.options?.collectAsStateWithLifecycle()?.value.orEmpty()
     val lifecycleOwner = LocalLifecycleOwner.current
-    var videoBounds by remember { mutableStateOf<Rect?>(null) }
-    LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
+    var videoBounds by remember(viewModel) { mutableStateOf<Rect?>(null) }
+    val activity = LocalActivity.current as? MainActivity
+    val pip = activity?.pictureInPicture
+    val pinned = pip?.active == true
+    DisposableEffect(pip, viewModel) {
+        pip?.bind(viewModel::close)
+        onDispose { pip?.unbind() }
+    }
+    LaunchedEffect(viewModel, itemId, title, pinned) {
+        if (!pinned) viewModel.showFullscreen(itemId, title)
+    }
     LaunchedEffect(lifecycleOwner, viewModel, onPlayNext, onGoHome, onOpenDetails) {
         viewModel.events.collect { event ->
-            if (!lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            if (viewModel.minimized ||
+                pip?.active == true ||
+                !lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)
+            ) {
                 return@collect
             }
             when (event) {
@@ -60,9 +78,42 @@ fun PlaybackRoute(
     }
     BackHandler(onBack = handleClose)
     PlaybackScreen(
-        state = state.copy(nativeOptions = options),
-        onNativeOption = { settings?.select(it) },
+        state = state.copy(nativeOptions = options.withServerAudio(state.nativeOptions)),
+        onNativeOption = {
+            if (it.serverAudioIndex != null) viewModel.switchAudio(it) else settings?.select(it)
+        },
         onClose = handleClose,
+        inPictureInPicture = pinned,
+        onPictureInPicture = if (pip?.supported == true && videoBounds != null) {
+            {
+                val bounds = videoBounds
+                if (bounds != null && !pip.active && viewModel.uiState.value.canPinVideo()) {
+                    if (pip.enter(bounds)) {
+                        viewModel.minimize()
+                    } else {
+                        Toast.makeText(
+                            activity,
+                            R.string.playback_pipUnavailable,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+            }
+        } else {
+            null
+        },
+        onMinimize = onMinimize?.let { minimize ->
+            {
+                viewModel.minimize()
+                minimize()
+            }
+        },
+        onEpisode = { intent ->
+            viewModel.episode(itemId, intent)?.let { target ->
+                viewModel.close()
+                onPlayNext(target.itemId, target.title)
+            }
+        },
         onRetry = viewModel::retry,
         onTogglePlayPause = viewModel::togglePlayPause,
         onSeek = viewModel::seekTo,
@@ -118,7 +169,11 @@ fun PlaybackScreen(
     onPlayNext: (String, String) -> Unit = { _, _ -> },
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) },
     videoBounds: Rect? = null,
-    onNativeOption: (NativeOption) -> Unit = {}
+    onNativeOption: (NativeOption) -> Unit = {},
+    onEpisode: (EpisodeIntent) -> Unit = {},
+    onMinimize: (() -> Unit)? = null,
+    onPictureInPicture: (() -> Unit)? = null,
+    inPictureInPicture: Boolean = false
 ) {
     val context = LocalContext.current
     val accessibilityManager = remember(context) {
@@ -146,7 +201,10 @@ fun PlaybackScreen(
         state = state,
         callbacks = PlaybackScreenCallbacks(
             onNativeOption = onNativeOption,
+            onEpisode = onEpisode,
             onClose = onClose,
+            onMinimize = onMinimize,
+            onPictureInPicture = onPictureInPicture,
             onRetry = onRetry,
             onTogglePlayPause = onTogglePlayPause,
             onSeek = onSeek,
@@ -166,6 +224,7 @@ fun PlaybackScreen(
             onPlayNext = onPlayNext
         ),
         controls = controls,
+        inPictureInPicture = inPictureInPicture,
         touchExplorationEnabled = touchExplorationEnabled,
         modifier = modifier,
         playerSurface = playerSurface,

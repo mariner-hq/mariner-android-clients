@@ -2,6 +2,7 @@ package blue.mariner.mariner.core.session
 
 import blue.mariner.mariner.core.api.AuthCredentials
 import blue.mariner.mariner.core.api.AuthCredentialsProvider
+import blue.mariner.mariner.core.api.DevicePollResult
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
@@ -179,17 +180,69 @@ class SessionStore(
             AuthCredentialsProvider { null }
         )
         val login = anonymousClient.login(username, password)
-        val newSession = Session.fromLogin(normalized, login)
+        persistSignIn(operation, Session.fromLogin(normalized, login))
+    }
+
+    suspend fun startDeviceSignIn(serverAddress: String): DeviceSignIn {
+        val normalized = ServerAddress.normalize(serverAddress)
+            ?: throw MarinerError.InvalidServerAddress(serverAddress)
+        val operation = mutation.withLock {
+            if (ownerState.value != null) throw CancellationException("Already signed in")
+            ++generation
+        }
+        val client = apiClientFactory.create(normalized, AuthCredentialsProvider { null })
+        val challenge = client.startDeviceSignIn()
+        return mutation.withLock {
+            if (generation != operation) throw CancellationException("Sign-in superseded")
+            DeviceSignIn(this, operation, normalized, challenge)
+        }
+    }
+
+    /** Caller schedules polls using the advertised minimum interval and any retry delay. */
+    suspend fun pollDeviceSignIn(attempt: DeviceSignIn): DeviceSignInStatus =
+        attempt.polling.withLock {
+            if (!isCurrent(attempt)) return DeviceSignInStatus.Stale
+            if (attempt.expired()) return DeviceSignInStatus.DeniedOrExpired
+            val result = attempt.challenge.poll()
+            currentCoroutineContext().ensureActive()
+            if (!isCurrent(attempt)) return DeviceSignInStatus.Stale
+            when (result) {
+                DevicePollResult.Pending -> DeviceSignInStatus.Pending
+                DevicePollResult.DeniedOrExpired -> {
+                    mutation.withLock {
+                        if (generation == attempt.generation) generation += 1
+                    }
+                    DeviceSignInStatus.DeniedOrExpired
+                }
+                is DevicePollResult.Throttled ->
+                    DeviceSignInStatus.Throttled(result.retryAfterSeconds)
+                is DevicePollResult.Redeemed -> {
+                    val session = Session.fromLogin(attempt.serverUrl, result.login)
+                    if (persistSignIn(attempt.generation, session)) {
+                        DeviceSignInStatus.SignedIn
+                    } else {
+                        DeviceSignInStatus.Stale
+                    }
+                }
+            }
+        }
+
+    private suspend fun isCurrent(attempt: DeviceSignIn): Boolean = mutation.withLock {
+        attempt.store === this && generation == attempt.generation && ownerState.value == null
+    }
+
+    private suspend fun persistSignIn(operation: Long, newSession: Session): Boolean {
         val authenticated = createClient(newSession, operation)
 
-        mutation.withLock {
-            if (generation != operation) return@withLock
+        return mutation.withLock {
+            if (generation != operation) return@withLock false
+            currentCoroutineContext().ensureActive()
             try {
                 persistence.write(newSession)
                 // Once the encrypted write returns, finish the local switch before
                 // propagating cancellation so memory and the next restore agree.
                 withContext(NonCancellable) {
-                    serverAddressPreferences.remember(normalized)
+                    serverAddressPreferences.remember(newSession.serverUrl)
                 }
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -217,6 +270,7 @@ class SessionStore(
                 )
             )
             currentCoroutineContext().ensureActive()
+            true
         }
     }
 

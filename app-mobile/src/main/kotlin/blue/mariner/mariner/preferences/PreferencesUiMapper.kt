@@ -2,6 +2,7 @@ package blue.mariner.mariner.preferences
 
 import android.content.Context
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.language.AppLocale
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -68,7 +69,13 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
             )
         }
         val disabled = isDisabled(record, state)
-        return when (record.kind.trim().lowercase()) {
+        val percentageRange = when (record.key) {
+            PreferenceKeys.SAVE_PERCENT -> PlaybackProfile.SAVE_RANGE
+            PreferenceKeys.COMPLETION_PERCENT -> PlaybackProfile.COMPLETION_RANGE
+            else -> null
+        }
+        val kind = if (percentageRange != null) "int" else record.kind.trim().lowercase()
+        return when (kind) {
             "bool" -> PreferenceRowUi(
                 key = record.key,
                 label = label,
@@ -97,18 +104,19 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
                 error = error
             )
             "int" -> {
-                val lower = record.min ?: 0L
-                val upper = maxOf(record.max ?: 100L, lower)
+                val lower = percentageRange?.first?.toLong() ?: record.min ?: 0L
+                val upper = percentageRange?.last?.toLong() ?: maxOf(record.max ?: 100L, lower)
+                val value = PreferenceJson.long(record.value)
+                val valid = value?.takeIf { percentageRange == null || it in lower..upper }
                 PreferenceRowUi(
                     key = record.key,
                     label = label,
                     hint = hint,
                     sourceLabel = sourceLabel,
-                    kind = "int",
+                    kind = if (percentageRange != null) "percent" else "int",
                     min = lower,
                     max = upper,
-                    intValue = (PreferenceJson.long(record.value) ?: defaultInt(record.key))
-                        .coerceIn(lower, upper),
+                    intValue = (valid ?: defaultInt(record.key)).coerceIn(lower, upper),
                     resetDescription = resetDescription,
                     isBusy = busy,
                     isDisabled = disabled || busy,
@@ -123,7 +131,7 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
                     hint = hint,
                     sourceLabel = sourceLabel,
                     kind = "language",
-                    options = languageOptions(record.key),
+                    options = languageOptions(record.key, value),
                     stringValue = value,
                     displayValue = languageDisplay(record.key, value),
                     resetDescription = resetDescription,
@@ -178,14 +186,22 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
         return !autoplay
     }
 
-    private fun languageOptions(key: String): List<PreferenceOptionUi> {
+    private fun languageOptions(key: String, value: String): List<PreferenceOptionUi> {
         if (key == PreferenceKeys.INTERFACE_LANGUAGE) {
             return listOf(
                 PreferenceOptionUi("", context.getString(R.string.preferences_matchDevice))
             ) + AppLocale.entries.map { PreferenceOptionUi(it.code, it.nativeName) }
         }
-        val none = PreferenceOptionUi("", context.getString(R.string.preferences_languageNone))
-        return listOf(none) + SUBTITLE_LANGUAGE_CODES.map { code ->
+        val none = PreferenceOptionUi("", languageDisplay(key, ""))
+        val codes = if (key == PreferenceKeys.PREFERRED_AUDIO_LANGUAGE &&
+            value.isNotEmpty() &&
+            value !in MEDIA_LANGUAGE_CODES
+        ) {
+            MEDIA_LANGUAGE_CODES + value
+        } else {
+            MEDIA_LANGUAGE_CODES
+        }
+        return listOf(none) + codes.map { code ->
             PreferenceOptionUi(code, languageLabel(code))
         }
     }
@@ -195,7 +211,9 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
             val locale = AppLocale.fromCode(value)
             return locale?.nativeName ?: context.getString(R.string.preferences_matchDevice)
         }
-        return if (value.isEmpty()) {
+        return if (key == PreferenceKeys.PREFERRED_AUDIO_LANGUAGE && value.isEmpty()) {
+            context.getString(R.string.preferences_audioSourceDefault)
+        } else if (value.isEmpty()) {
             context.getString(R.string.preferences_languageNone)
         } else {
             languageLabel(value)
@@ -233,6 +251,12 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
             context.getString(R.string.preferences_labels_playbackOnFinish)
         PreferenceKeys.RESUME_BEHAVIOUR ->
             context.getString(R.string.preferences_labels_playbackResumeBehaviour)
+        PreferenceKeys.SAVE_PERCENT ->
+            context.getString(R.string.preferences_labels_playbackSavePercent)
+        PreferenceKeys.COMPLETION_PERCENT ->
+            context.getString(R.string.preferences_labels_playbackCompletionPercent)
+        PreferenceKeys.PREFERRED_AUDIO_LANGUAGE ->
+            context.getString(R.string.preferences_labels_playbackPreferredAudioLanguage)
         PreferenceKeys.DEFAULT_VOLUME ->
             context.getString(R.string.preferences_labels_playbackDefaultVolume)
         PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
@@ -257,6 +281,12 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
             context.getString(R.string.preferences_hints_playbackOnFinish)
         PreferenceKeys.RESUME_BEHAVIOUR ->
             context.getString(R.string.preferences_hints_playbackResumeBehaviour)
+        PreferenceKeys.SAVE_PERCENT ->
+            context.getString(R.string.preferences_hints_playbackSavePercent)
+        PreferenceKeys.COMPLETION_PERCENT ->
+            context.getString(R.string.preferences_hints_playbackCompletionPercent)
+        PreferenceKeys.PREFERRED_AUDIO_LANGUAGE ->
+            context.getString(R.string.preferences_hints_playbackPreferredAudioLanguage)
         PreferenceKeys.DEFAULT_VOLUME ->
             context.getString(R.string.preferences_hints_playbackDefaultVolume)
         PreferenceKeys.SUBTITLE_DEFAULT_MODE ->
@@ -303,6 +333,8 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
 
     private fun defaultInt(key: String): Long = when (key) {
         PreferenceKeys.NEXT_UP_WAIT -> 10L
+        PreferenceKeys.SAVE_PERCENT -> PlaybackProfile.DEFAULT_SAVE.toLong()
+        PreferenceKeys.COMPLETION_PERCENT -> PlaybackProfile.DEFAULT_COMPLETION.toLong()
         PreferenceKeys.DEFAULT_VOLUME -> 70L
         else -> 0L
     }
@@ -341,13 +373,16 @@ class PreferencesUiMapper @Inject constructor(@ApplicationContext private val co
             PreferenceKeys.NEXT_UP_WAIT,
             PreferenceKeys.ON_FINISH,
             PreferenceKeys.RESUME_BEHAVIOUR,
+            PreferenceKeys.SAVE_PERCENT,
+            PreferenceKeys.COMPLETION_PERCENT,
+            PreferenceKeys.PREFERRED_AUDIO_LANGUAGE,
             PreferenceKeys.DEFAULT_VOLUME,
             PreferenceKeys.SUBTITLE_DEFAULT_MODE,
             PreferenceKeys.PREFERRED_SUBTITLE_LANGUAGE,
             PreferenceKeys.PREFER_FORCED,
             PreferenceKeys.HOME_ORDERING
         )
-        val SUBTITLE_LANGUAGE_CODES = listOf(
+        val MEDIA_LANGUAGE_CODES = listOf(
             "en", "es", "fr", "de", "it", "pt", "nl", "pl", "sv", "ru", "ar", "hi", "ja", "ko", "zh"
         )
     }

@@ -49,6 +49,7 @@ internal class OfflinePlaybackStateStore(
         completed: Boolean,
         writer: OfflinePlaybackWriter? = null,
         retainLocalOnConflict: Boolean = false,
+        completionEvaluated: Boolean = false,
         isCurrent: () -> Boolean = { true }
     ): PlaybackCommit? = transaction {
         if (!positionSeconds.isFinite() || positionSeconds < 0.0) return@transaction null
@@ -70,23 +71,24 @@ internal class OfflinePlaybackStateStore(
         } else {
             positionSeconds
         }
-        val computedCompleted = completed ||
-            (
-                positiveDuration != null &&
-                    clampedPosition >= positiveDuration * COMPLETION_THRESHOLD_FRACTION
-                )
+        // Legacy callers may explicitly finish early. Player samples already
+        // reflect the viewer's threshold and must keep their measured position.
+        val legacyFinish = !completionEvaluated &&
+            positiveDuration != null &&
+            clampedPosition >= positiveDuration * COMPLETION_THRESHOLD_FRACTION
         val state = OfflinePlaybackStateEntity(
             serverKey = serverKey,
             accountId = accountId,
             itemId = itemId,
             positionSeconds = clampedPosition,
             durationSeconds = positiveDuration,
-            completed = computedCompleted,
+            completed = completed || legacyFinish,
             updatedAt = clock()
         )
         if (!isCurrent()) return@transaction null
         playbackStates.upsert(state)
-        val next = if (retired) current else current.record(state)
+        val explicitFinish = completed && !completionEvaluated && !legacyFinish
+        val next = if (retired) current else current.record(state, explicitFinish)
         if (!retired) history.upsert(next)
         // Offline ticks replace one queued point. Wake again when a PUT is already
         // frozen or completion overtakes an ordinary point, never once per tick.
@@ -120,7 +122,18 @@ internal class OfflinePlaybackStateStore(
             }
         }
 
-    companion object {
+    suspend fun reconcileCompletion(progress: OfflinePlaybackProgress, completed: Boolean) {
+        val writer = progress.writer
+        val state = playbackStates.find(writer.serverKey, writer.accountId, writer.itemId) ?: return
+        if (state.positionSeconds == progress.positionSeconds &&
+            state.durationSeconds == progress.durationSeconds &&
+            state.completed != completed
+        ) {
+            playbackStates.upsert(state.copy(completed = completed))
+        }
+    }
+
+    private companion object {
         const val COMPLETION_THRESHOLD_FRACTION: Double = 0.95
     }
 }

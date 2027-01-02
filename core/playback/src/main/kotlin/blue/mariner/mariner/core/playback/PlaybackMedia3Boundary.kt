@@ -123,9 +123,8 @@ object PlaybackMedia3Boundary {
      * The caller owns the returned player and its lifecycle.
      *
      * Always seeks to [startPositionMs] after attaching the source and before
-     * preparing, including 0. Growing HLS playlists are live to Media3, whose
-     * live-window default would otherwise start after the session anchor; an
-     * explicit pending seek anchors playback to the session start.
+     * preparing, including 0. [AnchoredHlsMediaSource] also preserves a zero
+     * start when Media3 replaces its placeholder with the first HLS window.
      *
      * When the request carries exactly one explicitly selected subtitle
      * configuration, this also installs a track-selection override for its
@@ -143,7 +142,14 @@ object PlaybackMedia3Boundary {
         startPositionMs,
         playWhenReady,
         request.subtitleConfigurations.singleOrNull { it.explicitlySelected }
-    ) { createMediaSource(request) }
+    ) {
+        val source = createMediaSource(request)
+        if (request.source.mode == PlaybackMode.Hls && startPositionMs == 0L) {
+            AnchoredHlsMediaSource(source)
+        } else {
+            source
+        }
+    }
 
     /** Owns the new player until preparation succeeds, including for local file sources. */
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

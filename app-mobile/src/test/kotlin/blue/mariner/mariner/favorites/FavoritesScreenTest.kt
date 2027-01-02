@@ -149,8 +149,10 @@ class FavoritesScreenTest {
         assertEquals("12", removed)
         val more = context.getString(R.string.common_loadMore)
         list.performScrollToNode(hasText(more))
-        composeRule.onNodeWithText(more).assertIsDisplayed().performClick()
+        composeRule.onNodeWithText(more).assertIsDisplayed()
         assertEquals(1, pages)
+        composeRule.onNodeWithText(more).performClick()
+        assertEquals(2, pages)
     }
 
     @Test

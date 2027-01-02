@@ -19,6 +19,7 @@ import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.EpisodeNavigationGateway
 import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
@@ -59,7 +60,8 @@ internal data class HlsStartRequest(
     val startSeconds: Double?,
     val clientSessionId: String?,
     val subtitleTrackId: String?,
-    val hdr: Boolean?
+    val hdr: Boolean?,
+    val audioIndex: Long? = null
 )
 
 internal data class HlsEndRequest(
@@ -80,6 +82,10 @@ private fun defaultUpdateResponse(
 )
 
 internal class FakePlaybackGateway : PlaybackGateway {
+    var episodes: EpisodeNavigationGateway? = null
+
+    override fun episodeNavigation(viewerId: String) = episodes?.takeIf { it.viewerId == viewerId }
+
     val launches = CopyOnWriteArrayList<Boolean>()
     val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
     val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
@@ -253,18 +259,22 @@ internal class FakePlaybackGateway : PlaybackGateway {
         clientSessionId: String?,
         subtitleTrackId: String?,
         hdr: Boolean?,
-        playbackSync: Boolean
+        playbackSync: Boolean,
+        audioIndex: Long?
     ): PlaybackHlsSessionStart {
         readOnlyRequests += playbackSync
         val owner = hlsOwnerProvider() ?: throw MarinerError.Unauthorized()
         hlsOwnerAcquisitions += owner
-        val response = startHlsSession(
-            itemId = itemId,
-            startSeconds = startSeconds,
-            clientSessionId = clientSessionId,
-            subtitleTrackId = subtitleTrackId,
-            hdr = hdr
+        val request = HlsStartRequest(
+            itemId,
+            startSeconds,
+            clientSessionId,
+            subtitleTrackId,
+            hdr,
+            audioIndex
         )
+        startHlsRequests += request
+        val response = startHlsHandler(request)
         return PlaybackHlsSessionStart(
             response = response,
             cleanup = PlaybackHlsCleanup { sessionId, clientSessionId ->

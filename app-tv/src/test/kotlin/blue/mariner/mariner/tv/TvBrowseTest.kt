@@ -15,6 +15,8 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -240,6 +242,50 @@ class TvBrowseViewModelTest {
         }
 
     @Test
+    fun `refresh rejects repeated activation and paging until settled`() = runTest {
+        val gateway = FakeTvGateway()
+        val release = CompletableDeferred<Unit>()
+        gateway.browseHandler = {
+            if (gateway.browseRequests.size > 1) release.await()
+            PaginatedLibraryEntries(
+                items = listOf(sampleTvMediaEntry(id = "movie")),
+                limit = 1,
+                total = 2
+            )
+        }
+        val model = createViewModel(gateway)
+        model.openFirstLibrary()
+        repeat(3) {
+            model.refreshEntries()
+            model.retryEntries()
+            model.loadMore()
+        }
+        assertEquals(2, gateway.browseRequests.size)
+        assertTrue((model.uiState.value.entries as TvEntriesState.Loaded).isRefreshing)
+        release.complete(Unit)
+        testScheduler.advanceUntilIdle()
+        assertFalse((model.uiState.value.entries as TvEntriesState.Loaded).isRefreshing)
+    }
+
+    @Test
+    fun `a repeated cursor stops automatic and manual paging`() = runTest {
+        val gateway = FakeTvGateway()
+        gateway.browseHandler = {
+            PaginatedLibraryEntries(
+                items = listOf(sampleTvMediaEntry(id = "movie")),
+                nextCursor = "stuck",
+                limit = 1,
+                total = 100
+            )
+        }
+        val model = createViewModel(gateway)
+        model.openFirstLibrary()
+        repeat(3) { model.loadMore() }
+        assertEquals(2, gateway.browseRequests.size)
+        assertFalse((model.uiState.value.entries as TvEntriesState.Loaded).hasMore)
+    }
+
+    @Test
     fun `browse paging uses next cursor and merges distinct entries`() = runTest {
         val gateway = FakeTvGateway()
         var call = 0
@@ -402,6 +448,55 @@ class TvBrowseScreenTest {
     }
 
     @Test
+    fun `remote advances once per page and Back restores the viewport without fetching`() {
+        val cards = List(36) { TvEntryUi("$it", TvEntryKind.Item, "Movie $it") }
+        var page by mutableStateOf(TvEntriesState.Loaded(cards.take(16), 60, 16, true))
+        var showing by mutableStateOf(true)
+        var calls = 0
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("browse") {
+                        BrowseScreenFixture(
+                            state = cardGrid(page.entries).copy(entries = page),
+                            onLoadMore = {
+                                calls++
+                                page = page.copy(isLoadingMore = true)
+                            }
+                        )
+                    }
+                } else {
+                    Text("Detail")
+                }
+            }
+        }
+        composeRule.onNodeWithText("Movie 0").assertIsFocused()
+        assertEquals(0, calls)
+        repeat(6) { if (calls == 0) composeRule.pressFocused(Key.DirectionDown) }
+        assertEquals(1, calls)
+        composeRule.pressFocused(Key.DirectionRight)
+        val focused = composeRule.onNode(isFocused()).getUnclippedBoundsInRoot()
+        composeRule.runOnIdle {
+            page = TvEntriesState.Loaded(cards, 60, 36, true)
+        }
+        assertEquals(focused, composeRule.onNode(isFocused()).getUnclippedBoundsInRoot())
+        composeRule.runOnIdle { showing = false }
+        composeRule.onNodeWithText("Detail").assertExists()
+        composeRule.runOnIdle { showing = true }
+        assertEquals(focused, composeRule.onNode(isFocused()).getUnclippedBoundsInRoot())
+        assertEquals(1, calls)
+        repeat(8) { if (calls == 1) composeRule.pressFocused(Key.DirectionDown) }
+        assertEquals(2, calls)
+        composeRule.runOnIdle {
+            page = page.copy(isLoadingMore = false, loadMoreError = "Retry")
+        }
+        composeRule.pressFocused(Key.DirectionUp)
+        composeRule.pressFocused(Key.DirectionDown)
+        assertEquals(2, calls)
+    }
+
+    @Test
     fun `entries open item and show and expose load more`() {
         val entryItem = TvEntryUi("item-1", TvEntryKind.Item, "Arrival")
         val entryShow = TvEntryUi("show-1", TvEntryKind.Show, "The Show")
@@ -442,6 +537,23 @@ class TvBrowseScreenTest {
         assertEquals(listOf("item-1"), items)
         assertEquals(listOf("show-1"), shows)
         assertEquals(1, loadMore)
+    }
+
+    @Test
+    fun `a filtered page with more entries keeps the next page reachable`() {
+        var calls = 0
+        val page = TvEntriesState.Loaded(emptyList(), 40, 24, true)
+        composeRule.setContent {
+            MarinerTheme {
+                BrowseScreenFixture(
+                    state = cardGrid(emptyList()).copy(entries = page),
+                    onLoadMore = { calls++ }
+                )
+            }
+        }
+        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore)).assertIsFocused()
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(1, calls)
     }
 
     @Test

@@ -47,8 +47,14 @@ private data class NavigationLabelMetrics(val widths: List<Dp>, val maxHeight: D
 internal fun DiscoveryShell(
     state: DiscoveryNavigationState,
     onSelectTab: (PrimaryDestination) -> Unit,
+    miniPlayer: @Composable () -> Unit = {},
     content: @Composable () -> Unit
 ) {
+    // Keep the player surface mounted as a tablet resizes into and out of PiP.
+    if (state.current is DiscoveryDestination.Playback) {
+        content()
+        return
+    }
     val showNavigation = !state.current.hidesPrimaryNavigation()
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val density = LocalDensity.current
@@ -132,7 +138,7 @@ internal fun DiscoveryShell(
                         .weight(1f)
                         .fillMaxHeight()
                 ) {
-                    content()
+                    DiscoveryContent(state, miniPlayer, content)
                 }
             }
         } else {
@@ -153,7 +159,7 @@ internal fun DiscoveryShell(
                             }
                         )
                 ) {
-                    content()
+                    DiscoveryContent(state, miniPlayer, content)
                 }
                 if (showNavigation) {
                     MarinerNavigationBar(
@@ -164,5 +170,24 @@ internal fun DiscoveryShell(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DiscoveryContent(
+    state: DiscoveryNavigationState,
+    miniPlayer: @Composable () -> Unit,
+    content: @Composable () -> Unit
+) {
+    Column(Modifier.fillMaxSize()) {
+        val bottom = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)
+        Box(
+            Modifier.weight(1f).fillMaxWidth().then(
+                if (state.minimized == null) Modifier else Modifier.consumeWindowInsets(bottom)
+            )
+        ) {
+            content()
+        }
+        if (state.minimized != null) miniPlayer()
     }
 }

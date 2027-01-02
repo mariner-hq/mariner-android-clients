@@ -9,10 +9,15 @@ import blue.mariner.mariner.core.api.ThemeSummaryResponse
 import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import kotlinx.serialization.json.JsonElement
 
 /** App-facing account operations over the authenticated API boundary. */
 interface AccountGateway {
+    suspend fun decideDevice(viewer: SessionSignOutFence, code: String, approve: Boolean)
+
+    suspend fun logoutEverywhere(viewer: SessionSignOutFence)
+
     suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile
 
     /** Fetches the authenticated server theme catalog. */

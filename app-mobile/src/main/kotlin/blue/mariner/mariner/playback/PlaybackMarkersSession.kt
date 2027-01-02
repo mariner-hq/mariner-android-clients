@@ -2,15 +2,16 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMarker
+import blue.mariner.mariner.core.playback.PlaybackMarkerPolling
 import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.error.MarinerErrorMessages
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -75,42 +76,36 @@ internal class PlaybackMarkersSession(
     }
 
     private suspend fun loadLoop(itemId: String, isCurrent: () -> Boolean) {
-        var polls = 0
-        while (true) {
-            if (!awaitForeground(isCurrent)) return
-            if (!isCurrent()) return
-            val mapped = try {
-                gateway.markers(itemId)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: MarinerError.Unauthorized) {
-                if (isCurrent()) onUnauthorized()
-                return
-            } catch (error: MarinerError) {
-                if (!isCurrent()) return
-                state = State.Failed(errorMessages.extrasMessage(error))
-                response = null
+        try {
+            PlaybackMarkerPolling.collect(
+                foreground,
+                isCurrent,
+                fetch = { gateway.markers(itemId) },
+                maxPolls = timing.markersPollMaxAttempts,
+                intervalMs = timing.markersPollIntervalMs,
+                wait = { withContext(Dispatchers.Default) { delay(it) } }
+            ) {
+                response = it
+                state = State.Loaded
                 onChanged()
-                return
             }
+        } catch (error: MarinerError) {
+            currentCoroutineContext().ensureActive()
             if (!isCurrent()) return
-            response = mapped
-            state = State.Loaded
+            if (error is MarinerError.Unauthorized) return onUnauthorized()
+            // GET markers reports 503 when disabled. Keep proxy and retryable failures visible.
+            state = if (error is MarinerError.Server &&
+                error.statusCode == 503 &&
+                error.code == "service_unavailable" &&
+                error.retryAfterSeconds == null
+            ) {
+                State.Unavailable
+            } else {
+                State.Failed(errorMessages.extrasMessage(error))
+            }
+            response = null
             onChanged()
-            val pending = mapped.isAnalysisPending
-            if (!pending || polls >= timing.markersPollMaxAttempts) return
-            if (timing.markersPollIntervalMs <= 0L) return
-            polls += 1
-            withContext(Dispatchers.Default) { delay(timing.markersPollIntervalMs) }
-            if (!isCurrent()) return
         }
-    }
-
-    private suspend fun awaitForeground(isCurrent: () -> Boolean): Boolean {
-        if (!foreground.value) {
-            foreground.first { it }
-        }
-        return isCurrent()
     }
 
     fun snapshot(itemId: String, positionMs: Long): MarkersSnapshot {

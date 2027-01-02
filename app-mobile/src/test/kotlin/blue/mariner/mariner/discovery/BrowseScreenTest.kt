@@ -174,8 +174,9 @@ class BrowseScreenTest {
     }
 
     @Test
-    fun `loaded state shows load more and loading more states`() {
+    fun `short grid fills twice then keeps a manual fallback across restoration`() {
         var loadMores = 0
+        val restoration = StateRestorationTester(composeRule)
         var state by mutableStateOf(
             BrowseUiState(
                 libraryTitle = "Movies",
@@ -190,7 +191,7 @@ class BrowseScreenTest {
                 )
             )
         )
-        composeRule.setContent {
+        restoration.setContent {
             MarinerTheme {
                 BrowseScreen(
                     state = state,
@@ -204,11 +205,24 @@ class BrowseScreenTest {
             }
         }
 
+        composeRule.waitForIdle()
+        assertEquals(1, loadMores)
+        // A server returning duplicate rows can advance the offset indefinitely.
+        for (next in 2L..4L) {
+            state = state.copy(
+                state = (state.state as BrowseState.Loaded).copy(nextOffset = next, total = 100L)
+            )
+            composeRule.waitForIdle()
+            assertEquals(2, loadMores)
+        }
+        restoration.emulateSavedInstanceStateRestore()
+        composeRule.waitForIdle()
+        assertEquals(2, loadMores)
         composeRule.onNodeWithText(context.getString(R.string.common_loadMore))
             .assertIsDisplayed()
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(1, loadMores)
+        assertEquals(3, loadMores)
 
         state = state.copy(
             state = (state.state as BrowseState.Loaded).copy(isLoadingMore = true)

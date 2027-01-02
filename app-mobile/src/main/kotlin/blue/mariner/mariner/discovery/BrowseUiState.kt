@@ -1,5 +1,7 @@
 package blue.mariner.mariner.discovery
 
+import blue.mariner.mariner.core.playback.MusicTrack
+
 /** Loading, paged loaded or error state for libraries, favorites and person credits. */
 sealed interface BrowseState {
     data object Loading : BrowseState
@@ -14,7 +16,8 @@ sealed interface BrowseState {
         val isRefreshing: Boolean = false,
         val refreshError: String? = null,
         val isLoadingMore: Boolean = false,
-        val loadMoreError: String? = null
+        val loadMoreError: String? = null,
+        val musicTracks: List<MusicTrack> = emptyList()
     ) : BrowseState
 
     data class Error(val message: String) : BrowseState

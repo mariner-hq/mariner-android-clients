@@ -44,6 +44,31 @@ internal class PeopleViewModelTest : DirectoryViewModelFixture() {
     private val people by model { PeopleViewModel(gateway, session, mapper, errors, context) }
 
     @Test
+    fun `Back retains role and pages and refresh replaces the complete visible window`() = runTest {
+        var prefix = "old"
+        gateway.peopleHandler = { offset, _, _, _, role ->
+            assertEquals("actor", role)
+            val person = samplePerson(id = "$prefix-$offset")
+            PaginatedPeopleResponse(people = listOf(person, person), total = 4, limit = 2)
+        }
+        people.onRoleInputChange("actor")
+        people.applyRoles()
+        advanceUntilIdle()
+        people.loadMore()
+        advanceUntilIdle()
+        people.load()
+        advanceUntilIdle()
+        assertEquals(2, gateway.peopleCalls.size)
+        assertEquals("actor", people.uiState.value.controls.roleInput)
+        prefix = "new"
+        people.refresh()
+        advanceUntilIdle()
+        val loaded = people.uiState.value.state as PeopleState.Loaded
+        assertEquals(listOf("new-0", "new-2"), loaded.people.map { it.id })
+        assertEquals(listOf(0L, 2L, 0L, 2L), gateway.peopleCalls.map { it.offset })
+    }
+
+    @Test
     fun `same-user login drops a late first page and resets sort and role input`() = runTest {
         val gate = DirectoryResponseGate()
         gateway.peopleHandler = { _, _, _, _, _ ->

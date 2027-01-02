@@ -23,3 +23,4 @@ The table below is generated from the ADRs' front-matter by `python3 scripts/adr
 | [ADR-013](013-release-privacy-and-build-gates.md) | Release privacy, unsigned release builds and pinned CI gates | release | accepted | `adr-013.sh`, `release-build.sh` |
 | [ADR-014](014-openapi-contract-manifest.md) | Client endpoints and DTO fixtures are verified against a checked-in OpenAPI manifest | core | accepted | `adr-014.sh`, `ContractManifestTest.kt` |
 | [ADR-015](015-generated-localization-catalogues.md) | Localization resources are generated from one typed JSON source | android | accepted | `adr-015.sh` |
+| [ADR-016](016-tv-verification-qr.md) | Generate TV sign-in QR codes locally from the verification address | android | accepted | `adr-007.sh`, `VerificationQrTest.kt` |

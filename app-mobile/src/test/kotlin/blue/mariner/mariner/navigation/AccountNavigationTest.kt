@@ -35,6 +35,19 @@ class AccountNavigationTest {
     }
 
     @Test
+    fun `activity restores on the account tab and Back returns to account`() = runTest {
+        val savedState = SavedStateHandle()
+        val first = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
+        first.navigate(DiscoveryDestination.Account)
+        first.navigate(DiscoveryDestination.ActivityFeed)
+        val restored = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)
+        assertEquals(PrimaryDestination.Account, restored.uiState.value.selected)
+        assertEquals(DiscoveryDestination.ActivityFeed, restored.uiState.value.current)
+        assertTrue(restored.back())
+        assertEquals(DiscoveryDestination.Account, restored.uiState.value.current)
+    }
+
+    @Test
     fun `preferences destination persists restores and pops back to account`() = runTest {
         val savedState = SavedStateHandle()
         val first = DiscoveryNavigationViewModel(FakeSessionGateway(), savedState)

@@ -5,6 +5,12 @@ package blue.mariner.mariner.core.api
  * endpoints. Registered in [MarinerEndpointCatalog].
  */
 sealed interface AccountEndpoint : MarinerEndpoint {
+    data object ActivityFeed : AccountEndpoint {
+        override val method: String = "GET"
+        override val pathTemplate: String = "/api/v1/activity-feed"
+        override val path: String = MarinerApiPaths.ACTIVITY_FEED
+    }
+
     data object UpdateProfile : AccountEndpoint {
         override val method: String = "PUT"
         override val pathTemplate: String = "/api/v1/me/profile"
@@ -110,6 +116,7 @@ internal object AccountEndpoints {
         AccountEndpoint.RevokeOwnDevice,
         AccountEndpoint.OwnSessions,
         AccountEndpoint.RevokeOwnSession,
-        AccountEndpoint.OwnStats
+        AccountEndpoint.OwnStats,
+        AccountEndpoint.ActivityFeed
     )
 }

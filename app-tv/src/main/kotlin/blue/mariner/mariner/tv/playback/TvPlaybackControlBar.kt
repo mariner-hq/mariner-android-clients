@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
@@ -50,6 +51,7 @@ internal fun TvPlaybackControlBar(
     onScrub: (Float?) -> Unit,
     onScrubFinished: () -> Unit,
     playPauseFocus: FocusRequester,
+    markerFocus: FocusRequester = FocusRequester.Default,
     onTogglePlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     horizontalInset: Dp,
@@ -90,7 +92,7 @@ internal fun TvPlaybackControlBar(
                 ),
                 onScrub = onScrub,
                 onScrubFinished = onScrubFinished,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f).focusProperties { up = markerFocus }
             )
             Text(duration, color = media.mutedContent, style = clock)
         }
@@ -115,6 +117,7 @@ internal fun TvPlaybackControlBar(
                 onClick = onTogglePlayPause,
                 primary = true,
                 modifier = Modifier.weight(1f, fill = false).focusRequester(playPauseFocus)
+                    .focusProperties { if (durationMs <= 0L) up = markerFocus }
             ) { tint ->
                 MarinerIconGlyph(
                     if (state.isPlaying) MarinerIcon.Pause else MarinerIcon.Play,

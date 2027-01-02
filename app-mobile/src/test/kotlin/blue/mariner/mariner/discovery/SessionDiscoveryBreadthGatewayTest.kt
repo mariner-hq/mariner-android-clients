@@ -31,6 +31,7 @@ class SessionDiscoveryBreadthGatewayTest {
         assertUnauthorized { gateway.favorites() }
         assertUnauthorized { gateway.addFavorite("item-1") }
         assertUnauthorized { gateway.removeFavorite("item-1") }
+        assertEquals(0L, gateway.favoritesRevision)
         assertUnauthorized {
             gateway.browseFavorites(BrowseRequest(BrowseScope(kind = "favorites")))
         }
@@ -104,7 +105,9 @@ class SessionDiscoveryBreadthGatewayTest {
 
             val favorites = gateway.favorites(offset = 0, limit = 20)
             gateway.addFavorite("item/1")
+            assertEquals(1L, gateway.favoritesRevision)
             gateway.removeFavorite("item/1")
+            assertEquals(2L, gateway.favoritesRevision)
             gateway.browseFavorites(
                 BrowseRequest(
                     scope = BrowseScope(kind = "favorites"),

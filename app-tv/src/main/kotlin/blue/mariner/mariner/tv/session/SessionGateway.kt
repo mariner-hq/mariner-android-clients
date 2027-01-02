@@ -2,6 +2,7 @@ package blue.mariner.mariner.tv.session
 
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.UserProfile
+import blue.mariner.mariner.core.session.DeviceSignInStatus
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
 import blue.mariner.mariner.core.session.SessionProfileFence
@@ -44,6 +45,15 @@ data class TvAccountIdentity(val serverUrl: String, val userId: String, val user
     }
 }
 
+/** The private attempt stays captured by the poll operation, outside UI state. */
+class TvDeviceChallenge(
+    val userCode: String,
+    val verificationUrl: String,
+    val expiresInSeconds: Long,
+    val intervalSeconds: Long,
+    val poll: suspend () -> DeviceSignInStatus
+)
+
 /** App-facing view of the core session store, so TV screens can be tested with fakes. */
 interface SessionGateway : ThemeSession {
     override val session: StateFlow<Session?>
@@ -72,6 +82,8 @@ interface SessionGateway : ThemeSession {
     override suspend fun validateSession() {}
 
     suspend fun signIn(serverAddress: String, username: String, password: String)
+
+    suspend fun startDeviceSignIn(serverAddress: String): TvDeviceChallenge
 
     suspend fun signOut()
 
@@ -108,6 +120,16 @@ class SessionStoreGateway(private val store: SessionStore) : SessionGateway {
 
     override suspend fun signIn(serverAddress: String, username: String, password: String) {
         store.signIn(serverAddress, username, password)
+    }
+
+    override suspend fun startDeviceSignIn(serverAddress: String): TvDeviceChallenge {
+        val attempt = store.startDeviceSignIn(serverAddress)
+        return TvDeviceChallenge(
+            attempt.userCode,
+            attempt.verificationUrl,
+            attempt.expiresInSeconds,
+            attempt.intervalSeconds
+        ) { store.pollDeviceSignIn(attempt) }
     }
 
     override suspend fun signOut() {

@@ -6,6 +6,53 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlaybackProgressPolicyTest {
+    @Test
+    fun `zero floor needs movement or an explicit seek on each play`() {
+        val profile = PlaybackProfile(0, 95)
+        val policy = PlaybackProgressPolicy()
+        for (trigger in listOf(PlaybackProgressTrigger.Periodic, PlaybackProgressTrigger.Final)) {
+            policy.reset()
+            assertEquals(
+                PlaybackProgressSkipReason.NoProgressYet,
+                skip(policy.decide(0.0, 100.0, trigger, profile))
+            )
+            val first = save(policy.decide(0.001, 100.0, trigger, profile))
+            policy.onSaveSucceeded(first)
+            val seek = save(policy.decide(0.0, 100.0, PlaybackProgressTrigger.Seek, profile))
+            policy.onSaveSucceeded(seek)
+        }
+    }
+
+    @Test
+    fun `viewer boundaries are inclusive for every trigger and changes preserve throttling`() {
+        val profile = PlaybackProfile(25, 75)
+        val policy = PlaybackProgressPolicy()
+        for (trigger in PlaybackProgressTrigger.entries) {
+            assertEquals(
+                PlaybackProgressSkipReason.BelowIgnoreFloor,
+                skip(policy.decide(24.999, 100.0, trigger, profile))
+            )
+            assertFalse(save(policy.decide(25.0, 100.0, trigger, profile)).completesPlayback)
+            assertTrue(save(policy.decide(75.0, 100.0, trigger, profile)).completesPlayback)
+        }
+        policy.onSaveSucceeded(save(policy.decide(74.0, 100.0)))
+        val crossing = save(policy.decide(75.0, 100.0, profile = profile))
+        assertTrue(crossing.completesPlayback)
+        policy.onSaveSucceeded(crossing, completed = false)
+        assertEquals(
+            PlaybackProgressSkipReason.BelowMinimumInterval,
+            skip(policy.decide(76.0, 100.0, profile = profile))
+        )
+        val late = PlaybackProfile(0, 99)
+        assertFalse(save(policy.decide(0.0, 100.0, profile = late)).completesPlayback)
+        policy.onSaveSucceeded(save(policy.decide(94.0, 100.0, profile = late)))
+        assertEquals(
+            PlaybackProgressSkipReason.BelowMinimumInterval,
+            skip(policy.decide(95.0, 100.0, profile = late))
+        )
+        assertTrue(save(policy.decide(99.0, 100.0, profile = late)).completesPlayback)
+    }
+
     private fun save(decision: PlaybackProgressDecision): PlaybackProgressDecision.Save {
         assertTrue("expected Save but was $decision", decision is PlaybackProgressDecision.Save)
         return decision as PlaybackProgressDecision.Save

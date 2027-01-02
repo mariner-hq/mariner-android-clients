@@ -93,10 +93,11 @@ internal class SeasonDetailScreenTest : DetailArtworkScreenFixture() {
         composeRule.onNodeWithText("Second").performClick()
         assertEquals(listOf("ep-1", "ep-2"), openedEpisodes)
 
+        assertEquals(1, loadMores)
         composeRule.onNodeWithText(context.getString(R.string.common_loadMore))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
-        assertEquals(1, loadMores)
+        assertEquals(2, loadMores)
 
         composeRule.onNodeWithContentDescription(context.getString(R.string.common_back))
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)

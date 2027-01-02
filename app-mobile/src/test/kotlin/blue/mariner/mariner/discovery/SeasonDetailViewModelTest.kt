@@ -11,6 +11,7 @@ import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.navigation.DiscoveryDestination
 import blue.mariner.mariner.navigation.DiscoveryNavigationViewModel
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -21,6 +22,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 class SeasonDetailViewModelTest {
@@ -28,6 +30,39 @@ class SeasonDetailViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `stale episode pages survive a refresh failure and retry drops removed episodes`() =
+        runTest {
+            val discovery = FakeDiscoveryGateway()
+            discovery.seasonHandler = { sampleSeasonDetail(it) }
+            discovery.seasonItemsHandler = { _, offset, _ ->
+                PaginatedMediaItems(items = listOf(sampleEpisode("old-$offset", 1)), total = 3)
+            }
+            val model = createViewModel(discovery)
+            model.load("season")
+            model.loadMore()
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+            discovery.seasonItemsHandler = { _, offset, _ ->
+                if (offset != 0) throw MarinerError.Server(500)
+                PaginatedMediaItems(items = listOf(sampleEpisode("new", 1)), total = 3)
+            }
+            model.load("season")
+            val failed = model.uiState.value.state as SeasonDetailState.Loaded
+            assertEquals(listOf("old-0", "old-1"), failed.episodes.map { it.id })
+            assertTrue(failed.refreshError != null)
+            model.load("season")
+            model.loadMore()
+            assertEquals(4, discovery.seasonItemRequests.size)
+            discovery.seasonItemsHandler = { _, _, _ ->
+                PaginatedMediaItems(items = listOf(sampleEpisode("new", 1)), total = 1)
+            }
+            model.retryEpisodes()
+            val fresh = model.uiState.value.state as SeasonDetailState.Loaded
+            assertEquals("new", fresh.episodes.single().id)
+            assertFalse(fresh.hasMore)
+            assertNull(fresh.refreshError)
+        }
 
     @Test
     fun `play next refreshes each played page once and preserves the raw pagination offset`() =

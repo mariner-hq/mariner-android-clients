@@ -33,6 +33,7 @@ import blue.mariner.mariner.core.api.TechnicalSummaryResponse
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent as TvPlaybackEngineEvent
+import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackSource
@@ -48,6 +49,7 @@ import blue.mariner.mariner.tv.playback.TvPlaybackTicker
 import blue.mariner.mariner.tv.playback.TvPlaybackTiming
 import blue.mariner.mariner.tv.playback.TvPlaybackViewModel
 import blue.mariner.mariner.tv.session.SessionGateway
+import blue.mariner.mariner.tv.session.TvDeviceChallenge
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -87,6 +89,13 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
     var validateSessionHandler: suspend () -> Unit = {}
 
     var restoreHandler: suspend () -> Unit = {}
+    var deviceStartHandler: suspend (String) -> TvDeviceChallenge = {
+        error("Unexpected device sign-in")
+    }
+
+    override suspend fun startDeviceSignIn(serverAddress: String) =
+        deviceStartHandler(serverAddress)
+
     var signInHandler: suspend (String, String, String) -> Unit = { server, username, _ ->
         sessionState.value = testTvSession(
             serverUrl = server,
@@ -159,6 +168,16 @@ internal class FakeTvSessionGateway(initialSession: Session? = testTvSession()) 
 internal data class DirectRequestCall(val itemId: String, val startSeconds: Double?)
 
 internal class FakeTvGateway : TvGateway {
+    var markersHandler: suspend (String) -> PlaybackMarkersResponse = {
+        PlaybackMarkersResponse(emptyList())
+    }
+
+    override suspend fun markers(itemId: String) = markersHandler(itemId)
+
+    var profile = blue.mariner.mariner.core.playback.PlaybackProfile()
+
+    override suspend fun playbackProfile() = profile
+
     var fetchPerson: suspend (String) -> Person = { Person(it, "Lee") }
     var fetchCredits: suspend (String, Long, Long) -> PaginatedLibraryEntries =
         { _, _, _ -> PaginatedLibraryEntries() }
@@ -172,13 +191,14 @@ internal class FakeTvGateway : TvGateway {
     val readOnlyRequests = CopyOnWriteArrayList<Boolean>()
     val mutations = CopyOnWriteArrayList<PlaybackSyncRequest>()
     var snapshot: PlaybackSyncResponse? = null
+    var snapshotHandler: suspend () -> PlaybackSyncResponse? = { snapshot }
     var syncHandler: suspend () -> PlaybackSyncResponse = {
         checkNotNull(snapshot).copy(outcome = "conflict")
     }
 
     override suspend fun playbackSync(itemId: String, launch: Boolean): PlaybackSyncResponse? {
         launches += launch
-        return snapshot
+        return snapshotHandler()
     }
 
     override suspend fun updatePlaybackSync(
@@ -332,7 +352,8 @@ internal class FakeTvGateway : TvGateway {
         clientSessionId: String?,
         subtitleTrackId: String?,
         hdr: Boolean?,
-        playbackSync: Boolean
+        playbackSync: Boolean,
+        audioIndex: Long?
     ): HlsSessionResponse {
         readOnlyRequests += playbackSync
         val request = TvPlaybackTestHlsStart(
@@ -340,7 +361,8 @@ internal class FakeTvGateway : TvGateway {
             startSeconds,
             clientSessionId,
             subtitleTrackId,
-            hdr
+            hdr,
+            audioIndex
         )
         startHlsRequests += request
         return startHlsHandler(request)
@@ -377,7 +399,8 @@ internal data class TvPlaybackTestHlsStart(
     val startSeconds: Double?,
     val clientSessionId: String?,
     val subtitleTrackId: String?,
-    val hdr: Boolean?
+    val hdr: Boolean?,
+    val audioIndex: Long? = null
 )
 
 internal data class TvPrepareCall(

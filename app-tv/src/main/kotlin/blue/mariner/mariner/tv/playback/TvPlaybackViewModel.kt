@@ -6,7 +6,9 @@ import android.content.Context
 import android.os.Bundle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
+import blue.mariner.mariner.core.playback.PlaybackMarker
 import blue.mariner.mariner.tv.error.TvErrorMessages
 import blue.mariner.mariner.tv.gateway.TvGateway
 import blue.mariner.mariner.tv.session.SessionGateway
@@ -72,6 +74,7 @@ class TvPlaybackViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<TvPlaybackUiState> = controller.uiState
+    internal val episodeNavigation = controller.episodeNavigation
 
     internal val playbackEngine: TvPlaybackEngine
         get() = controller.playbackEngine
@@ -80,11 +83,15 @@ class TvPlaybackViewModel @Inject constructor(
 
     fun retry() = controller.retry()
 
+    fun switchAudio(option: NativeOption) = controller.switchAudio(option)
+
     fun replay() = controller.replay()
 
     fun togglePlayPause() = controller.togglePlayPause()
 
     fun seekTo(positionMs: Long) = controller.seekTo(positionMs)
+
+    fun selectMarker(marker: PlaybackMarker) = controller.selectMarker(marker)
 
     fun onBackground() = controller.onBackground()
 

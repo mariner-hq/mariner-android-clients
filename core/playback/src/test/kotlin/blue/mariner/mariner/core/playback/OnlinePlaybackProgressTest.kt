@@ -48,7 +48,14 @@ class OnlinePlaybackProgressTest {
         override suspend fun updatePlaybackState(itemId: String, request: PlaybackUpdateRequest) =
             state.also { legacyWrites++ }
     }
-    private val progress = OnlinePlaybackProgress(gateway, "item", "viewer") { owned }
+    private var accepted = 0
+    private val progress = OnlinePlaybackProgress(
+        gateway,
+        "item",
+        "viewer",
+        onAccepted = { accepted++ },
+        isCurrent = { owned }
+    )
 
     private suspend fun save(position: Double, play: Long = 1) {
         val decision = PlaybackProgressPolicy().decide(
@@ -57,6 +64,21 @@ class OnlinePlaybackProgressTest {
             PlaybackProgressTrigger.Final
         )
         progress.save(decision as PlaybackProgressDecision.Save, play)
+    }
+
+    @Test
+    fun `only accepted receipts signal Home and completion follows the response`() = runTest {
+        progress.prepare()
+        val sample = PlaybackProgressDecision.Save(80.0, 100.0, PlaybackProgressTrigger.Final, true)
+        update = { initial.copy(outcome = "below_floor") }
+        assertEquals(null, progress.save(sample, 1))
+        assertEquals(0, accepted)
+        update = { initial.copy(outcome = "applied", revision = 5) }
+        assertEquals(false, progress.save(sample, 1)?.completed)
+        assertEquals(1, accepted)
+        update = { initial.copy(outcome = "duplicate", revision = 5) }
+        assertEquals(null, progress.save(sample, 1))
+        assertEquals(1, accepted)
     }
 
     @Test

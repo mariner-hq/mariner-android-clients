@@ -124,7 +124,7 @@ class OfflineDownloadsGatewayHardeningTest {
     @Test
     fun `sync existing local ready tile plus new server renditions keeps committed file`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueueDownloads(
+            val renditions = arrayOf(
                 downloadResponse(
                     id = "download-new-preparing",
                     mediaItemId = "item-1",
@@ -137,6 +137,7 @@ class OfflineDownloadsGatewayHardeningTest {
                     fileSize = 3
                 )
             )
+            repeat(2) { server.enqueueDownloads(*renditions) }
             seedReadyCopy(key, "item-1", "download-local", byteArrayOf(7, 8, 9))
 
             val outcome = gateway.syncServerDownloads(session)

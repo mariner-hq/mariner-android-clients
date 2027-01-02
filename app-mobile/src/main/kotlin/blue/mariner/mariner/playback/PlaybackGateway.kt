@@ -4,6 +4,7 @@ import blue.mariner.mariner.core.api.HlsSessionResponse
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.EpisodeNavigationGateway
 import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackNextUpItem
@@ -107,6 +108,10 @@ sealed interface PlaybackNextUpFetchResult {
 
 /** App-facing playback operations over the authenticated API and scoped media resolver. */
 interface PlaybackGateway : PlaybackProgressGateway {
+    fun episodeNavigation(viewerId: String): EpisodeNavigationGateway? = null
+
+    fun onProgressAccepted() = Unit
+
     suspend fun technicalInfo(itemId: String): TechnicalInfoResponse
 
     suspend fun startHlsSession(
@@ -127,7 +132,8 @@ interface PlaybackGateway : PlaybackProgressGateway {
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
         hdr: Boolean? = null,
-        playbackSync: Boolean = false
+        playbackSync: Boolean = false,
+        audioIndex: Long? = null
     ): PlaybackHlsSessionStart
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)

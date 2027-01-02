@@ -15,10 +15,35 @@ data class PlaybackSyncRequest(
     @SerialName("duration_seconds") val durationSeconds: Double?
 ) {
     init {
-        require(intent == "progress" || intent == "replay")
         require(baseRevision != null && baseRevision >= 0)
         require(!expectedViewer.isNullOrBlank())
-        require(positionSeconds != null && positionSeconds in 0.0..31_536_000.0)
-        require(durationSeconds != null && durationSeconds > 0 && durationSeconds <= 31_536_000)
+        require(mutationId.isNotBlank())
+        when (intent) {
+            "progress", "replay" -> {
+                require(positionSeconds != null && positionSeconds in 0.0..31_536_000.0)
+                require(
+                    durationSeconds != null && durationSeconds > 0 && durationSeconds <= 31_536_000
+                )
+            }
+            "watched", "reset" ->
+                require(launchId == null && positionSeconds == null && durationSeconds == null)
+            else -> throw IllegalArgumentException("Invalid playback intent")
+        }
+    }
+
+    companion object {
+        fun watched(mutationId: String, baseRevision: Long, expectedViewer: String) =
+            PlaybackSyncRequest(
+                "watched",
+                mutationId,
+                baseRevision,
+                expectedViewer,
+                null,
+                null,
+                null
+            )
+
+        fun reset(mutationId: String, baseRevision: Long, expectedViewer: String) =
+            PlaybackSyncRequest("reset", mutationId, baseRevision, expectedViewer, null, null, null)
     }
 }

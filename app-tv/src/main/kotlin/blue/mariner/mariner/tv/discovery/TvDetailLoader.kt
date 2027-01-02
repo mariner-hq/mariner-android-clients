@@ -19,6 +19,12 @@ internal class TvDetailLoader<S : Any>(
 ) {
     private val state = MutableStateFlow(loading)
     val uiState = state.asStateFlow()
+    val subscriptionCount = state.subscriptionCount
+
+    fun publishIfCurrent(expected: S, next: S) {
+        if (state.value === expected) state.value = next
+    }
+
     private var currentId: String? = null
     private val request = TvDiscoveryRequests(scope, session, messages) {
         currentId = null

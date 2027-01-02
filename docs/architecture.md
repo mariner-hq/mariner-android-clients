@@ -106,8 +106,14 @@ The server owns the API and data contract. The client uses:
   get/set/reset, own devices list/rename/merge/revoke, own sessions list/
   revoke and own stats (12 endpoints / 13 DTOs); M9 adds the public locale boot
   script endpoint; M12 adds theme catalog/profile selection/boot script and
-  four typed image-serving routes. The pinned OpenAPI 0.5.0 manifest covers 93 endpoints and
-  93 DTOs, including browse scope/request/filter, detail credits/genres/
+  four typed image-serving routes. Personal downloads and sessions accept
+  legacy arrays or v0.6 pages. The API validates each window, account and row
+  identity before returning a complete list. Failed continuations never reach
+  offline reconciliation. If a prepared copy appears to be missing, mobile
+  requires a second complete read with matching identities before cleanup.
+  Offset paging cannot guarantee an atomic snapshot across the two reads.
+  The pinned OpenAPI 0.6.0 manifest covers 100 endpoints and
+  104 DTOs, including browse scope/request/filter, detail credits/genres/
   seasons, playback technical/HLS, M5 subtitle/marker/trickplay/next-up, M6
   party rooms/chat/control/events and room/viewer SSE, M7 organization/
   discovery responses, M8 account/onboarding responses, the locale boot
@@ -159,6 +165,30 @@ semantic surfaces such as secondary capsules and disabled or loading states.
 Playback chrome gradients fade their dark scrims to transparent beyond
 the control region while keeping content support at or above the chrome
 minimum alpha and leaving idle playback transparent.
+On mobile, a solo player has one item-scoped owner across tabs. Minimizing
+removes the full-screen route while retaining its owner, so the shell can
+reattach the video surface above the tabs or beside the rail. Expanding pushes
+the route over the current browsing stack. Activity recreation retains the
+mini-player; cold restoration restores browsing only. Closing, replacing,
+entering a party or changing sessions retires the owner. While minimized,
+next-up offers are manual and finish preferences cannot redirect browsing.
+
+System picture-in-picture requires an explicit request from a playing solo
+video on a supported device. Android keeps the same activity and playback
+owner while pinned. The single-task activity handles screen size and
+orientation changes in place. Expansion resumes the same route; dismissal
+or removal of the owner closes the pinned window. Normal backgrounding
+still pauses playback.
+Activity stop still pauses playback and parks HLS.
+
+Mobile Browse captures playable `music` entries in response order before
+deduplicating cards. `MusicQueue` in `core:playback` snapshots the loaded
+tracks and addresses each occurrence by index. The music player replaces its
+destination on a track change, retiring the old playback owner and fencing
+late completions by destination identity. Music starts at zero and bypasses
+episode offers and video finish preferences. The last track remains available
+for replay. Queue state is in memory only; cold restoration returns to Browse.
+
 Mobile solo playback keeps the seek track fixed while preview frames update in
 the video area. The transport row groups playback and ten-second seeks at the
 leading edge, with chapter actions at the trailing edge. The captions shortcut
@@ -659,6 +689,45 @@ Manual physical-device playback checks remain in `core/playback/README.md`;
 release sign-off checks, including stale HLS DELETE, rapid pause/resume,
 multiple-reader and account-change cases, are in `docs/release.md`.
 
+## Server 0.6 viewer preferences and navigation
+
+TV device sign-in keeps the private polling credential in memory. Only the
+public code and verification address reach the screen. The TV renders the
+address locally as a QR code (ADR-016). A narrow layout or address longer
+than 256 characters retains manual entry. The TV observes the
+server polling interval and expiry. SessionStore checks the sign-in generation
+before accepting the bearer. Password sign-in remains available.
+
+Mobile list screens retain loaded pages and scroll state on Back. Stale
+windows refresh together after 60 seconds; a favorite change invalidates the
+affected listing earlier. TV grids, Search and season episodes use forward
+focus movement to request more rows. Short or filtered pages can still offer
+explicit paging. Both shells keep recovery available after an append fails.
+
+The profile sets the save and completion percentages. Mobile caches the
+viewer settings for offline starts. TV bounds the initial preference read
+to two seconds, with 5 and 95 percent defaults. Home refreshes on acknowledged
+progress. Preferred audio uses player language preferences for native tracks
+and the server's absolute audio index for supported HLS sessions.
+Automatic zero-position samples during startup cannot claim a replay, even
+when the profile allows saving from zero. Explicit seeks remain eligible.
+An offline read or conflict can legitimately report a completed title with
+zero position and duration after a manual decision without a known duration.
+
+An eligible item detail supplies a read-only watched snapshot. While the
+detail is visible, each shell checks for changes every 15 seconds because
+v0.6.0 has no watched-change event. Reads serialize with edits, create no
+playback launch and back off to two minutes on repeated failures. Both shells
+submit explicit watched and reset actions against the observed viewer and
+revision. A conflict requires reconciliation before a new decision. Reset
+clears current progress while preserving lifetime plays. Neither a status
+lookup nor a manual decision registers a playback launch.
+
+`EpisodeNavigation` owns adjacent episode lookups for one online solo item.
+The episode drawer requests presentable season rows. Progress is fetched
+once per visible page through the snapshot endpoint. An unavailable snapshot
+does not imply an unwatched item. The forward lookup is shared with Next Up.
+
 ## Playback synchronization
 
 Mobile and TV share `OnlinePlaybackProgress`. Each intentional online start
@@ -1106,6 +1175,12 @@ Android Application lifecycle policy that parks active Loading/Ready playback,
 ends HLS best-effort, resumes active playback at the preserved anchor, restores
 paused playback without autoplay, and preserves Failed/Ended screens unchanged.
 Each TV playback attempt owns one job for preparation and collectors.
+Marker reads belong to the item across attempts. Both shells share marker
+decoding and bounded polling in `core:playback`. TV waits for Ready and pauses
+polls while parked. Missing or disabled markers leave the controls unchanged.
+TV follows the server 0.6 web player's lead times (five seconds for intros,
+30 for credits), preferring credits on overlap and preserving post-credit scenes.
+Selections recheck the active response and seek on the absolute content timeline.
 `TvPlaybackHlsReader` retains its client ID for 503 retries and allocates a
 fresh one on replacement. Cleanup checks the account and targets the original
 client ID even if the server reuses the same session ID.
@@ -1115,7 +1190,7 @@ Malformed or unsafe server IDs/body responses map to typed localized errors
 rather than crashing; detail identity is validated before navigation/playback.
 TV intentionally requests no HDR by default (empty HDR/high-bit-depth
 capability sets); `delivered_mode` is ignored with no tone-map notice. Deferred
-TV scope in M10: subtitles/burn-in, markers/chapters, trickplay,
+TV scope in M10: subtitles/burn-in, trickplay,
 next-up/autoplay/finish, resume ask/restart/preferences/volume, account
 management beyond sign-out, offline downloads, favorites/collections/genres/
 people/smart playlists, parties, music/album UX and runtime interface-language

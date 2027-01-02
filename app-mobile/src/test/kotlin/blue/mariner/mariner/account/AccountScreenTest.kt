@@ -195,14 +195,16 @@ class AccountScreenTest {
     }
 
     @Test
-    fun `preferences entry is reachable with accessible description`() {
+    fun `preferences and activity entries are reachable with accessible labels`() {
         var opened = 0
+        var activity = 0
         composeRule.setContent {
             MarinerTheme {
                 AccountScreen(
                     state = loadedAccountState(context),
                     onBack = {},
-                    onOpenPreferences = { opened += 1 }
+                    onOpenPreferences = { opened += 1 },
+                    onOpenActivity = { activity += 1 }
                 )
             }
         }
@@ -212,6 +214,11 @@ class AccountScreenTest {
             .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
             .performClick()
         assertEquals(1, opened)
+        composeRule.onNodeWithText(context.getString(R.string.activity_title))
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(MarinerSpacing.minTouchTarget)
+            .performClick()
+        assertEquals(1, activity)
     }
 
     @Test

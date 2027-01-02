@@ -10,9 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -21,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -47,6 +51,9 @@ internal fun PlaybackTopChrome(
     maxHeight: Dp,
     modifier: Modifier = Modifier,
     onOpenSubtitles: (() -> Unit)? = null,
+    onMinimize: (() -> Unit)? = null,
+    onPictureInPicture: (() -> Unit)? = null,
+    onEpisode: ((EpisodeIntent) -> Unit)? = null,
     separateCaptions: Boolean = false,
     scrollState: ScrollState = rememberScrollState(),
     onContentHeightChanged: (Int) -> Unit = {}
@@ -85,6 +92,21 @@ internal fun PlaybackTopChrome(
                     .weight(1f)
                     .semantics { heading() }
             )
+            if (onMinimize != null) {
+                PlayerSizeButton(onMinimize, media.content)
+            }
+            if (onPictureInPicture != null) {
+                IconButton(
+                    onClick = onPictureInPicture,
+                    modifier = Modifier.size(MarinerSpacing.minTouchTarget)
+                ) {
+                    Icon(
+                        painterResource(R.drawable.ic_player_pip),
+                        contentDescription = stringResource(R.string.playback_pip),
+                        tint = media.content
+                    )
+                }
+            }
             if (showSettingsAction && onOpenSubtitles != null && !separateCaptions) {
                 MarinerIconButton(
                     icon = MarinerIcon.Subtitles,
@@ -103,6 +125,9 @@ internal fun PlaybackTopChrome(
                     tint = media.content
                 )
             }
+        }
+        if (onEpisode != null && (state.episodes.episode || state.episodes.lookupFailed)) {
+            PlaybackEpisodeActions(state.episodes, onEpisode)
         }
         if (showSettingsAction && onOpenSubtitles != null && separateCaptions) {
             val label = stringResource(R.string.playback_subtitlesSection)

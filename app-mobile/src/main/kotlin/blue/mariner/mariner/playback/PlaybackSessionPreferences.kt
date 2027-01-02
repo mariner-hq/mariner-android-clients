@@ -4,6 +4,29 @@ import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
+import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.preferences.PlaybackPreferencesSource
+import kotlinx.coroutines.launch
+
+/** Re-read the fenced snapshot on either flow, including equal-valued profile switches. */
+internal fun PlaybackSessionController.observeViewerPreferences(
+    source: PlaybackPreferencesSource,
+    resetViewer: (SessionSignOutFence?) -> Unit
+) {
+    scope.launch {
+        sessionGateway.signOutFence.collect { account ->
+            if (account != observedAccount) {
+                resetViewer(account)
+                onPreferencesChanged(source.forViewer(account))
+            }
+        }
+    }
+    scope.launch {
+        source.playbackPreferences.collect {
+            onPreferencesChanged(source.forViewer(observedAccount))
+        }
+    }
+}
 
 /** Applies effective preference changes to an active playback session. */
 internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPreferences) {
@@ -12,7 +35,8 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
     if (normalized == previous) return
     preferences = normalized
     if (closed) return
-    extras.updateNextUpPreferences(normalized)
+    playbackEngine.nativeSettings?.preferAudio(normalized.profile.preferredAudioLanguage)
+    extras.updateNextUpPreferences(presentationPreferences)
     if (normalized.defaultVolume != previous.defaultVolume && timeline.mode != null) {
         playbackEngine.setVolume(normalized.volumeFraction)
     }
@@ -25,7 +49,7 @@ internal fun PlaybackSessionController.onPreferencesChanged(next: PlaybackPrefer
 }
 
 internal fun PlaybackSessionController.emitAutoPlayNext(next: PlaybackNextUpUi) {
-    if (closed) return
+    if (closed || minimized) return
     finishHandled = true
     eventsBuffer.tryEmit(PlaybackEvent.PlayNext(next.itemId, next.title.orEmpty()))
 }
@@ -39,6 +63,10 @@ internal fun PlaybackSessionController.evaluateFinishAction(
         return
     }
     if (machine.phase != PlaybackPhase.Ended) return
+    if (minimized) {
+        finishHandled = true
+        return
+    }
     if (snapshot.nextUp != null) {
         finishHandled = true
         return

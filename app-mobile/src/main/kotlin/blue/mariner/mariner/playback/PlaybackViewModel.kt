@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Bundle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import blue.mariner.mariner.core.playback.NativeOption
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.offline.LocalPlaybackAccess
@@ -88,7 +89,19 @@ class PlaybackViewModel @Inject constructor(
 
     fun load(itemId: String, title: String) = controller.load(itemId, title)
 
+    internal fun loadMusic(itemId: String, title: String, play: Boolean) =
+        controller.load(itemId, title, musicStart = play)
+
+    internal val minimized: Boolean get() = controller.minimized
+
+    internal fun minimize() = controller.minimize()
+
+    internal fun showFullscreen(itemId: String, title: String) =
+        controller.showFullscreen(itemId, title)
+
     fun retry() = controller.retry()
+
+    fun switchAudio(option: NativeOption) = controller.switchAudio(option)
 
     fun replay() = controller.replay()
 
@@ -99,6 +112,9 @@ class PlaybackViewModel @Inject constructor(
     fun cancelResumePrompt() = controller.cancelResumePrompt()
 
     fun dismissNextUp() = controller.dismissNextUp()
+
+    internal fun episode(itemId: String, intent: EpisodeIntent) =
+        controller.episodes.handle(itemId, intent)
 
     fun togglePlayPause() = controller.togglePlayPause()
 

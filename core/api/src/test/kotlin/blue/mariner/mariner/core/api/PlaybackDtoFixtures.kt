@@ -7,6 +7,17 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 internal val playbackDtoFixtures = listOf(
+    DtoFixture("PlaybackSnapshotsRequest", PlaybackSnapshotsRequest.serializer()) { decoded ->
+        assertEquals(2, decoded.itemIds.size)
+    },
+    DtoFixture("PlaybackSnapshotItem", PlaybackSnapshotItem.serializer()) { decoded ->
+        assertNull(decoded.snapshot)
+    },
+    DtoFixture("PlaybackSnapshotsResponse", PlaybackSnapshotsResponse.serializer()) { decoded ->
+        assertEquals(1, decoded.version)
+        assertNull(decoded.items.first().snapshot)
+        assertNull(checkNotNull(decoded.items.last().snapshot).state)
+    },
     DtoFixture("PlaybackSyncResponse", PlaybackSyncResponse.serializer()) { decoded ->
         assertEquals(1, decoded.version)
         assertTrue(decoded.transportReadOnly)
@@ -79,6 +90,12 @@ internal val playbackDtoFixtures = listOf(
         assertEquals("subtitle-1", decoded.subtitleTrackId)
         assertTrue(decoded.hdr)
     },
+    DtoFixture("DownloadPage", DownloadPage.serializer()) { decoded ->
+        assertEquals("download-1", decoded.items.single().id)
+        assertEquals(0L, decoded.offset)
+        assertEquals(1L, decoded.limit)
+        assertTrue(decoded.hasMore)
+    },
     DtoFixture("DownloadResponse", DownloadResponse.serializer()) { decoded ->
         assertEquals("download-1", decoded.id)
         assertEquals("user-1", decoded.userId)
@@ -133,6 +150,10 @@ internal val playbackDtoFixtures = listOf(
         assertEquals(0L, decoded.frames[1].y)
     },
     DtoFixture("AudioTrackResponse", AudioTrackResponse.serializer()) { decoded ->
+        assertEquals("Director", decoded.title)
+        assertTrue(decoded.commentary)
+        assertTrue(decoded.visualImpaired)
+        assertTrue(decoded.isDefault)
         assertEquals(1L, decoded.trackIndex)
         assertEquals("aac", decoded.codec)
         assertEquals("eng", decoded.language)
@@ -187,6 +208,9 @@ internal val playbackDtoFixtures = listOf(
         assertFalse(decoded.hearingImpaired)
     },
     DtoFixture("TechnicalInfoResponse", TechnicalInfoResponse.serializer()) { decoded ->
+        assertEquals(1L, decoded.preferredAudioIndex)
+        assertTrue(decoded.hlsAudioSelection)
+        assertTrue(decoded.audioTracks.single().isDefault)
         assertEquals("ok", decoded.probeState)
         assertEquals(0L, decoded.probeAttempts)
         assertTrue(decoded.sourceHdr)

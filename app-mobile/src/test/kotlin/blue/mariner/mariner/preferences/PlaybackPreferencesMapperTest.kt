@@ -3,6 +3,7 @@ package blue.mariner.mariner.preferences
 import blue.mariner.mariner.core.playback.PlaybackHomeOrdering
 import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
 import kotlinx.serialization.json.JsonArray
@@ -19,6 +20,24 @@ class PlaybackPreferencesMapperTest {
             kind = "bool",
             section = "playback"
         )
+
+    @Test
+    fun `profile rules match integer bounds and reject malformed fields independently`() {
+        fun profile(save: JsonPrimitive, completion: JsonPrimitive) =
+            PlaybackPreferencesMapper.from(
+                listOf(
+                    record("playback.save_percent", save),
+                    record("playback.completion_percent", completion),
+                    record("playback.preferred_audio_language", JsonPrimitive("fra"))
+                )
+            ).profile
+        assertEquals(PlaybackProfile(0, 99, "fra"), profile(JsonPrimitive(0), JsonPrimitive(99)))
+        assertEquals(PlaybackProfile(25, 75, "fra"), profile(JsonPrimitive(25), JsonPrimitive(75)))
+        assertEquals(PlaybackProfile(5, 95, "fra"), profile(JsonPrimitive(26), JsonPrimitive(74)))
+        assertEquals(PlaybackProfile(5, 95, "fra"), profile(JsonPrimitive(-1), JsonPrimitive(100)))
+        assertEquals(PlaybackProfile(5, 85, "fra"), profile(JsonPrimitive("0"), JsonPrimitive(85)))
+        assertEquals(PlaybackProfile(8, 95, "fra"), profile(JsonPrimitive(8), JsonPrimitive(80.5)))
+    }
 
     @Test
     fun `missing preferences use documented safe defaults`() {

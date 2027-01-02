@@ -29,6 +29,7 @@ import blue.mariner.mariner.core.design.MarinerThemeRuntime
 import blue.mariner.mariner.core.design.MarinerThemeSnapshot
 import blue.mariner.mariner.language.AppLocaleRuntime
 import blue.mariner.mariner.language.LocaleRuntimeEntryPoint
+import blue.mariner.mariner.playback.VideoPictureInPicture
 import blue.mariner.mariner.theme.ThemeRuntimeEntryPoint
 import dagger.hilt.android.AndroidEntryPoint
 import dagger.hilt.android.EntryPointAccessors
@@ -39,6 +40,8 @@ internal val LocalSystemBarAppearanceOwner =
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    internal val pictureInPicture by lazy { VideoPictureInPicture(this) }
+
     internal val systemBarAppearanceOwner: SystemBarAppearanceOwner
         by lazy(LazyThreadSafetyMode.NONE) { SystemBarAppearanceOwner(this) }
 
@@ -48,6 +51,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        addOnPictureInPictureModeChangedListener {
+            pictureInPicture.modeChanged(it.isInPictureInPictureMode)
+        }
         enableEdgeToEdge(
             statusBarStyle = marinerStatusBarStyle(),
             navigationBarStyle = marinerNavigationBarStyle()
@@ -85,6 +91,16 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        pictureInPicture.resumed()
+    }
+
+    override fun onStop() {
+        if (!isChangingConfigurations) pictureInPicture.stopped()
+        super.onStop()
     }
 }
 

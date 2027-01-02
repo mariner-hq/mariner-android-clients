@@ -1,5 +1,11 @@
 package blue.mariner.mariner.core.api
 
+internal data object PlaybackSnapshotsEndpoint : MarinerEndpoint {
+    override val method = "POST"
+    override val path = MarinerApiPaths.PLAYBACK_SNAPSHOTS
+    override val pathTemplate = "/$path"
+}
+
 enum class PlaybackSyncEndpoint(override val method: String) : MarinerEndpoint {
     Snapshot("GET"),
     Launch("POST"),

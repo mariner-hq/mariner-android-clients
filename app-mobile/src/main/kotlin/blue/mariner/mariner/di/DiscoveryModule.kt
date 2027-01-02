@@ -1,5 +1,6 @@
 package blue.mariner.mariner.di
 
+import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryGateway
 import blue.mariner.mariner.discovery.SessionDiscoveryBreadthGateway
@@ -16,8 +17,10 @@ import javax.inject.Singleton
 object DiscoveryModule {
     @Provides
     @Singleton
-    fun provideDiscoveryGateway(sessionGateway: SessionGateway): DiscoveryGateway =
-        SessionDiscoveryGateway(sessionGateway)
+    fun provideDiscoveryGateway(
+        sessionGateway: SessionGateway,
+        downloads: OfflineDownloadRepository
+    ): DiscoveryGateway = SessionDiscoveryGateway(sessionGateway, downloads)
 
     @Provides
     @Singleton

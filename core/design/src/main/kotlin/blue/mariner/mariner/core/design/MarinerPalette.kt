@@ -10,6 +10,10 @@ import androidx.compose.ui.graphics.compositeOver
  * to the exact mariner-dark colours.
  */
 object MarinerPalette {
+    // Machine-readable symbols keep a fixed polarity across viewer themes.
+    val QrInk: Color = MarinerContrast.TrustedBlack
+    val QrPaper: Color = MarinerContrast.TrustedWhite
+
     private val brandPortLight = Color(0xFF37D2BC)
     private val brandPortLightGlow = Color(0xFFC9FFF3)
 

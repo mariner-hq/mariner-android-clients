@@ -83,7 +83,9 @@ internal fun TvPlaybackSettings(
                         stringResource(R.string.nativePlayer_track, choice.ordinal),
                         stringResource(R.string.nativePlayer_channels, choice.channels),
                         stringResource(R.string.tvPlayback_subtitlesOff),
-                        stringResource(R.string.nativePlayer_automatic)
+                        stringResource(R.string.nativePlayer_automatic),
+                        stringResource(R.string.nativePlayer_commentary),
+                        stringResource(R.string.nativePlayer_audioDescription)
                     )
                     val status = stringResource(R.string.tvPlayback_subtitlesSelected)
                     TvActionButton(

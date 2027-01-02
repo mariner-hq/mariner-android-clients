@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
@@ -40,6 +41,10 @@ fun TvLoginRoute(
     viewModel: TvLoginViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LifecycleStartEffect(viewModel) {
+        viewModel.onLoginStarted()
+        onStopOrDispose { viewModel.onLoginStopped() }
+    }
     TvLoginScreen(
         state = state,
         sessionNotice = sessionNotice,
@@ -56,6 +61,11 @@ fun TvLoginRoute(
             viewModel.onPasswordChange(it)
         },
         onConnect = viewModel::submit,
+        onStartDeviceSignIn = {
+            onClearSessionNotice()
+            viewModel.startDeviceSignIn()
+        },
+        onCancelDeviceSignIn = viewModel::cancelDeviceSignIn,
         onContinueFromServer = viewModel::continueFromServer
     )
 }
@@ -73,12 +83,23 @@ fun TvLoginScreen(
         TvLoginFlow.canContinueFromServer(state) &&
             TvLoginFlow.isValidServerAddress(state.serverAddress)
     },
-    onBack: () -> Unit = {}
+    onBack: () -> Unit = {},
+    onStartDeviceSignIn: (() -> Unit)? = null,
+    onCancelDeviceSignIn: () -> Unit = {}
 ) {
     val notice = state.noticeMessage ?: sessionNotice
     val focusManager = LocalFocusManager.current
     var step by rememberSaveable { mutableStateOf(TvLoginFlow.initialStep(state)) }
     var serverEdited by rememberSaveable { mutableStateOf(false) }
+    if (state.deviceSignIn != null) {
+        TvDeviceSignInScreen(
+            state = state.deviceSignIn,
+            serverAddress = state.serverAddress,
+            onCancel = onCancelDeviceSignIn,
+            modifier = modifier
+        )
+        return
+    }
     val imeVisible = WindowInsets.isImeVisible
     val focus = rememberTvLoginFocus(step, imeVisible)
     val density = LocalDensity.current
@@ -213,6 +234,7 @@ fun TvLoginScreen(
                     onAdvanceFromServer = advanceFromServer,
                     onChangeServer = changeServer,
                     onSubmit = submit,
+                    onStartDeviceSignIn = onStartDeviceSignIn,
                     availableHeight = (viewportHeight - layout.verticalMargin * 2)
                         .coerceAtLeast(0.dp),
                     fieldGeometry = fieldGeometry,

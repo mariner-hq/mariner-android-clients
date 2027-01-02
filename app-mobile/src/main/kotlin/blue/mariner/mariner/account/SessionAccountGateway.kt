@@ -12,6 +12,7 @@ import blue.mariner.mariner.core.api.User
 import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
 import blue.mariner.mariner.core.session.SessionProfileFence
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.CancellationException
@@ -31,6 +32,24 @@ import kotlinx.serialization.json.JsonElement
  * a wrong password as a form error without signing the viewer out.
  */
 class SessionAccountGateway(private val sessionGateway: SessionGateway) : AccountGateway {
+    override suspend fun decideDevice(viewer: SessionSignOutFence, code: String, approve: Boolean) =
+        confirmed(viewer) { it.decideDevice(code, viewer.userId, approve) }
+
+    override suspend fun logoutEverywhere(viewer: SessionSignOutFence) =
+        confirmed(viewer) { it.logoutEverywhere(viewer.userId) }
+
+    private suspend fun confirmed(
+        viewer: SessionSignOutFence,
+        send: suspend (MarinerApiClient) -> Unit
+    ) {
+        val client = sessionGateway.authenticatedClient()
+        if (client == null || viewer != sessionGateway.currentSignOutFence()) {
+            throw MarinerError.Unauthorized()
+        }
+        send(client)
+        if (viewer != sessionGateway.currentSignOutFence()) throw MarinerError.Unauthorized()
+    }
+
     override suspend fun updateProfile(displayName: String, avatarKey: String?): UserProfile {
         val context = requestContext()
         val profile = call(context) { it.client.updateProfile(displayName, avatarKey) }

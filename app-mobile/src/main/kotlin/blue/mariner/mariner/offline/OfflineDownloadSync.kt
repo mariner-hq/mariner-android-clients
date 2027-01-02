@@ -27,12 +27,10 @@ internal class OfflineDownloadSync(
 ) {
     suspend fun sync(
         key: OfflineAccountKey,
-        metadataList: List<OfflineDownloadMetadata>
-    ): OfflineSyncResult {
-        if (repository.isPurgePending(key.serverKey, key.accountId)) {
-            return emptyResult()
-        }
-        val existingRows = repository.listDownloads(key.serverKey, key.accountId)
+        metadataList: List<OfflineDownloadMetadata>,
+        existingRows: List<OfflineDownloadEntity>,
+        isCurrent: () -> Boolean
+    ): OfflineSyncResult? {
         val existingByItem = existingRows.associateBy { it.itemId }
         val metadataByItem = metadataList.groupBy { it.itemId }
         val now = clock()
@@ -41,6 +39,7 @@ internal class OfflineDownloadSync(
         var cancelledWork = 0
         var removedStale = 0
         for ((itemId, candidates) in metadataByItem) {
+            if (!isCurrent()) return null
             val existing = existingByItem[itemId]
             if (existing?.isOriginal == true) continue
             val metadata = selectMetadata(candidates, existing)
@@ -157,6 +156,7 @@ internal class OfflineDownloadSync(
             if (repository.isPurgePending(key.serverKey, key.accountId)) {
                 return OfflineSyncResult(upserted, enqueued, cancelledWork, removedStale)
             }
+            if (!isCurrent()) return null
             if (row.downloadId.isNotBlank()) {
                 queue.cancel(key.serverKey, key.accountId, row.itemId, row.downloadId)
             }
@@ -164,6 +164,7 @@ internal class OfflineDownloadSync(
             if (row.localState == DownloadLocalState.DELETING || row.deletionRequestedAt != null) {
                 continue
             }
+            if (!isCurrent()) return null
             val outcome = repository.deleteMatchingDownload(
                 key.serverKey,
                 key.accountId,
@@ -264,13 +265,6 @@ internal class OfflineDownloadSync(
             )
         }
     }
-
-    private fun emptyResult(): OfflineSyncResult = OfflineSyncResult(
-        upserted = 0,
-        enqueued = 0,
-        cancelledWork = 0,
-        removedStale = 0
-    )
 
     private companion object {
         const val ERROR_EXPIRED = "expired"

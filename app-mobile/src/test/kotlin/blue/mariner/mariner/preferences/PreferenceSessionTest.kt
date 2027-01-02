@@ -5,6 +5,7 @@ package blue.mariner.mariner.preferences
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
+import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.discovery.testSession
 import blue.mariner.mariner.onboarding.OnboardingShellViewModel
@@ -33,6 +34,29 @@ internal class PreferenceSessionTest : PreferencesRepositoryFixture(StandardTest
     @After
     fun cancel() {
         if (model.isInitialized()) tour.viewModelScope.cancel()
+    }
+
+    @Test
+    fun `only confirmed thresholds apply and a replacement login cannot inherit them`() = runTest {
+        val key = PreferenceKeys.COMPLETION_PERCENT
+        gateway.preferencesHandler = {
+            PreferencesResponse(listOf(preference(key, JsonPrimitive(99), kind = "int")))
+        }
+        gateway.setPreferenceHandler = { name, value ->
+            PreferenceAppliedResponse(name, value, "profile", true)
+        }
+        repo.onForeground()
+        runCurrent()
+        val viewer = requireNotNull(session.currentSignOutFence())
+        repo.submit(key, JsonPrimitive(75))
+        assertEquals(JsonPrimitive(75), repo.state.value.displayedPreferences.single().value)
+        assertEquals(99, repo.forViewer(viewer).profile.completionPercent)
+        runCurrent()
+        assertEquals(75, repo.forViewer(viewer).profile.completionPercent)
+        repo.onBackground()
+        session.relogin()
+        assertEquals(PlaybackPreferences(), repo.forViewer(session.currentSignOutFence()))
+        assertEquals(PlaybackPreferences(), repo.forViewer(viewer))
     }
 
     @Test

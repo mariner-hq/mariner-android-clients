@@ -12,6 +12,7 @@ import blue.mariner.mariner.discovery.DiscoveryBreadthSessionFixture
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -26,10 +27,101 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 class DiscoveryDestinationOwnerTest {
     @get:Rule
     val mainDispatcherRule = MainDispatcherRule()
+
+    @Test
+    fun `mini survives browsing and expands above current stack with the same owner`() {
+        val handle = SavedStateHandle()
+        val session = FakeSessionGateway()
+        val navigation = DiscoveryNavigationViewModel(session, handle)
+        val player = DiscoveryDestination.Playback("one", "First")
+        val detail = DiscoveryDestination.ItemDetail("one")
+        navigation.navigate(detail)
+        navigation.navigate(player)
+        val owner = navigation.ownerFor(player.key)
+        val model = createViewModel(owner)
+        navigation.minimize(player)
+        assertEquals(detail, navigation.uiState.value.current)
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(DiscoveryDestination.ItemDetail("two"))
+        navigation.back()
+        val browsing = navigation.uiState.value
+        assertSame(player, browsing.minimized)
+        assertSame(owner, navigation.ownerFor(player.key))
+        val cold = DiscoveryNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertNull(cold.uiState.value.minimized)
+        assertEquals(browsing.tabStacks, cold.uiState.value.tabStacks)
+        navigation.restore(player)
+        assertNull(navigation.uiState.value.minimized)
+        assertSame(owner, navigation.ownerFor(navigation.uiState.value.currentScopeKey))
+        navigation.back()
+        assertTrue(model.cleared)
+        assertEquals(browsing.tabStacks, navigation.uiState.value.tabStacks)
+    }
+
+    @Test
+    fun `starting playback retires covered player without losing subtitle or detail history`() {
+        val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        val player = DiscoveryDestination.Playback("one", "First")
+        val detail = DiscoveryDestination.ItemDetail(player.itemId)
+        val subtitles = DiscoveryDestination.SubtitleManagement(player.itemId, player.title)
+        navigation.navigate(detail)
+        navigation.navigate(player)
+        val model = createViewModel(navigation.ownerFor(player.key))
+        navigation.navigate(subtitles)
+        navigation.selectTab(PrimaryDestination.Search)
+        assertFalse(model.cleared)
+        navigation.navigate(DiscoveryDestination.Playback("two", "Second"))
+        assertTrue(model.cleared)
+        val next = createViewModel(navigation.ownerFor(navigation.uiState.value.currentScopeKey))
+        assertEquals(
+            listOf(DiscoveryDestination.Home, detail, subtitles),
+            navigation.uiState.value.stackFor(PrimaryDestination.Home)
+        )
+        navigation.goHome()
+        assertTrue(next.cleared)
+    }
+
+    @Test
+    fun `replacement party close and session expiry retire mini before reuse`() = runTest {
+        val session = FakeSessionGateway()
+        val navigation = DiscoveryNavigationViewModel(session, SavedStateHandle())
+        val first = DiscoveryDestination.Playback("one", "First")
+        navigation.navigate(first)
+        val model = createViewModel(navigation.ownerFor(first.key))
+        navigation.minimize(first)
+        val next = DiscoveryDestination.Playback("two", "Second")
+        navigation.navigate(next)
+        assertTrue(model.cleared)
+        val second = createViewModel(navigation.ownerFor(next.key))
+        navigation.minimize(next)
+        navigation.closeMini(first)
+        assertSame(next, navigation.uiState.value.minimized)
+        navigation.navigate(DiscoveryDestination.PartyLobby("party"))
+        assertTrue(second.cleared)
+        assertNull(navigation.uiState.value.minimized)
+        navigation.back()
+        navigation.navigate(first)
+        val third = createViewModel(navigation.ownerFor(first.key))
+        navigation.minimize(first)
+        navigation.closeMini(first)
+        assertTrue(third.cleared)
+        assertEquals(DiscoveryDestination.Home, navigation.uiState.value.current)
+        navigation.navigate(next)
+        val fourth = createViewModel(navigation.ownerFor(next.key))
+        navigation.minimize(next)
+        session.sessionState.value = null
+        runCurrent()
+        assertTrue(fourth.cleared)
+        assertNull(navigation.uiState.value.minimized)
+    }
 
     @Test
     fun `immediate reopen drops pending detail state and retains inactive tab and feed`() {

@@ -16,6 +16,7 @@ import blue.mariner.mariner.core.api.SmartPlaylistRequest
 import blue.mariner.mariner.core.api.SmartPlaylistResponse
 import blue.mariner.mariner.session.AccountIdentity
 import blue.mariner.mariner.session.SessionGateway
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.SerializationException
 
@@ -27,18 +28,23 @@ import kotlinx.serialization.SerializationException
  */
 class SessionDiscoveryBreadthGateway(private val sessionGateway: SessionGateway) :
     DiscoveryBreadthGateway {
+    private val favoriteWrites = AtomicLong()
+    override val favoritesRevision: Long get() = favoriteWrites.get()
+
     override suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries =
         fenced { client -> client.browse(request) }
 
     override suspend fun favorites(offset: Long?, limit: Long?): PaginatedMediaItems =
         fenced { client -> client.favorites(offset, limit) }
 
-    override suspend fun addFavorite(itemId: String) = fenced { client ->
-        client.addFavorite(itemId)
+    override suspend fun addFavorite(itemId: String) {
+        fenced { client -> client.addFavorite(itemId) }
+        favoriteWrites.incrementAndGet()
     }
 
-    override suspend fun removeFavorite(itemId: String) = fenced { client ->
-        client.removeFavorite(itemId)
+    override suspend fun removeFavorite(itemId: String) {
+        fenced { client -> client.removeFavorite(itemId) }
+        favoriteWrites.incrementAndGet()
     }
 
     override suspend fun browseFavorites(request: BrowseRequest): PaginatedMediaItems =

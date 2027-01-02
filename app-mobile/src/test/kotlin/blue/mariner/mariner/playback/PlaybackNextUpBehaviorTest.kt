@@ -200,12 +200,34 @@ class PlaybackNextUpBehaviorTest {
             verifyCancellation { viewModel.replay() }
             verifyCancellation { viewModel.close() }
             verifyCancellation { viewModel.onBackground() }
+            verifyCancellation {
+                viewModel.minimize()
+                viewModel.onBackground()
+                viewModel.onForeground()
+                viewModel.showFullscreen("item-1", "Arrival")
+                assertNull(viewModel.uiState.value.extras.nextUpRemainingSeconds)
+            }
             verifyCancellation { viewModel.load("item-3", "Other") }
             verifyCancellation {
                 session.sessionState.value = null
                 viewModel.uiState.awaitState { it.phase == PlaybackUiPhase.Idle }
             }
         }
+
+    @Test
+    fun `late zero wait offer stays manual while browsing and after expansion`() = runTest {
+        for (expand in listOf(false, true)) {
+            val result = CompletableDeferred<PlaybackNextUpResult>()
+            withNextUp(autoplayPreferences(wait = 0), fetch = { result.await() }) {
+                viewModel.minimize()
+                if (expand) viewModel.showFullscreen("item-1", "Arrival")
+                result.complete(nextEpisode)
+                val offered = viewModel.uiState.awaitState { it.extras.nextUp != null }
+                assertNull(offered.extras.nextUpRemainingSeconds)
+                assertTrue(recorder.events.isEmpty())
+            }
+        }
+    }
 
     @Test
     fun `turning autoplay off cancels an active countdown and re-enabling restarts it`() = runTest {

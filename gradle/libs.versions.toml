@@ -1,4 +1,5 @@
 [versions]
+nayukiQr = "1.8.0"
 agp = "9.5.3"
 kotlin = "2.4.21"
 ksp = "2.3.16"
@@ -29,6 +30,7 @@ robolectric = "4.18.1"
 ktlintPlugin = "15.0.1"
 
 [libraries]
+nayuki-qr = { group = "io.nayuki", name = "qrcodegen", version.ref = "nayukiQr" }
 android-gradlePlugin = { group = "com.android.tools.build", name = "gradle", version.ref = "agp" }
 kotlin-gradlePlugin = { group = "org.jetbrains.kotlin", name = "kotlin-gradle-plugin", version.ref = "kotlin" }
 

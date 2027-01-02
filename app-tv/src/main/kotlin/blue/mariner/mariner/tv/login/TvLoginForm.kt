@@ -50,6 +50,7 @@ internal fun TvLoginForm(
     onAdvanceFromServer: () -> Unit,
     onChangeServer: () -> Unit,
     onSubmit: () -> Unit,
+    onStartDeviceSignIn: (() -> Unit)?,
     modifier: Modifier = Modifier,
     availableHeight: Dp,
     fieldGeometry: TvLoginFieldGeometry
@@ -103,6 +104,7 @@ internal fun TvLoginForm(
                 onUsernameChange = onUsernameChange,
                 onPasswordChange = onPasswordChange,
                 onChangeServer = onChangeServer,
+                onStartDeviceSignIn = onStartDeviceSignIn,
                 onSubmit = onSubmit
             )
         }
@@ -113,7 +115,7 @@ internal fun TvLoginForm(
 }
 
 @Composable
-private fun TvLoginWarning(serverAddress: String) {
+internal fun TvLoginWarning(serverAddress: String) {
     val address = TvLoginFlow.effectiveHttpWarningAddress(serverAddress) ?: return
     TvLoginFeedback(
         message = stringResource(R.string.tvLogin_cleartextWarning),
@@ -181,6 +183,7 @@ private fun TvLoginCredentialsStep(
     onUsernameChange: (String) -> Unit,
     onPasswordChange: (String) -> Unit,
     onChangeServer: () -> Unit,
+    onStartDeviceSignIn: (() -> Unit)?,
     onSubmit: () -> Unit
 ) {
     val summaryAddress = TvLoginFlow.displayServerAddress(state)
@@ -261,7 +264,13 @@ private fun TvLoginCredentialsStep(
                 leadingIcon = MarinerIcon.Lock,
                 contentType = ContentType.Password,
                 fieldGeometry = fieldGeometry,
-                onDown = { focus.connectButton.requestFocus() },
+                onDown = {
+                    if (!state.canSubmit && onStartDeviceSignIn != null) {
+                        focus.codeButton.requestFocus()
+                    } else {
+                        focus.connectButton.requestFocus()
+                    }
+                },
                 onUp = { focus.requester(TvLoginField.Username).requestFocus() },
                 onEnter = onSubmit
             )
@@ -277,6 +286,18 @@ private fun TvLoginCredentialsStep(
                     .focusRequester(focus.connectButton),
                 enabled = state.canSubmit,
                 onClickLabel = connectText
+            )
+        }
+        if (onStartDeviceSignIn != null) {
+            TvActionButton(
+                text = stringResource(R.string.tvLogin_useCode),
+                onClick = {
+                    focus.dismiss()
+                    onStartDeviceSignIn()
+                },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus.codeButton),
+                enabled = !state.isSubmitting,
+                primary = false
             )
         }
     }

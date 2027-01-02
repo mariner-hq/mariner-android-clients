@@ -12,6 +12,8 @@ import blue.mariner.mariner.core.api.MediaItem
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import blue.mariner.mariner.core.api.PaginatedMediaItems
 import blue.mariner.mariner.core.api.Person
+import blue.mariner.mariner.core.api.PlaybackSyncRequest
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.Season
 import blue.mariner.mariner.core.api.SeasonDetail
@@ -50,6 +52,18 @@ internal class FakeDiscoveryGateway : DiscoveryGateway {
         PaginatedLibraryEntries()
     }
     var itemHandler: suspend (String) -> ItemDetail = { error("Unexpected item request") }
+    var snapshot: suspend (String) -> PlaybackSyncResponse? = { error("Unexpected read") }
+    var change: suspend (String, PlaybackSyncRequest) -> PlaybackSyncResponse =
+        { _, _ -> error("Unexpected write") }
+    var localAction: DetailPlayAction? = null
+
+    override suspend fun localPlayAction(id: String) = localAction
+
+    override suspend fun watchedSnapshot(id: String) = snapshot(id)
+
+    override suspend fun changeWatched(id: String, request: PlaybackSyncRequest) =
+        change(id, request)
+
     var showHandler: suspend (String) -> ShowDetail = { error("Unexpected show request") }
     var seasonHandler: suspend (String) -> SeasonDetail = { error("Unexpected season request") }
     var seasonItemsHandler: suspend (String, Int?, Int?) -> PaginatedMediaItems = { _, _, _ ->

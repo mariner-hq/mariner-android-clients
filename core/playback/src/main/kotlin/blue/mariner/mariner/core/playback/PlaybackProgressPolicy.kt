@@ -19,6 +19,7 @@ enum class PlaybackProgressSkipReason {
     InvalidDuration,
     InvalidPosition,
     BelowIgnoreFloor,
+    NoProgressYet,
     BelowMinimumInterval,
     DuplicateFinal
 }
@@ -44,13 +45,13 @@ sealed interface PlaybackProgressDecision {
  * - Periodic ticks are throttled by [minimumPositionDeltaSeconds] (5 seconds,
  *   matching the Apple recorder) using an absolute position difference so
  *   backward seeks also trigger. The first eligible save always passes.
- * - Crossing the server's 95 percent completion threshold bypasses the throttle
+ * - Crossing the viewer's completion threshold bypasses the throttle
  *   so completion is persisted promptly; the server flips the row to completed
  *   at or above [completionThresholdFraction].
  * - Explicit seeks save immediately; final updates always save even when the
  *   delta is small, while a duplicate final at the same position is skipped
  *   after a successful final write.
- * - Positions below the server's 5 percent ignore floor are skipped because the
+ * - Positions below the viewer's ignore floor are skipped because the
  *   server creates or changes no row below [ignoreFloorFraction]. Positions are
  *   clamped to the duration, matching the server clamp.
  * - Non-finite or non-positive durations and non-finite or negative positions
@@ -81,7 +82,7 @@ class PlaybackProgressPolicy(
     }
 
     private var savedPositionSeconds: Double? = null
-    private var savedCompleted: Boolean = false
+    private var savedAboveThreshold: Boolean = false
     private var savedFinal: Boolean = false
 
     /** Last successfully saved position for the current item, if any. */
@@ -96,7 +97,8 @@ class PlaybackProgressPolicy(
     fun decide(
         positionSeconds: Double,
         durationSeconds: Double,
-        trigger: PlaybackProgressTrigger = PlaybackProgressTrigger.Periodic
+        trigger: PlaybackProgressTrigger = PlaybackProgressTrigger.Periodic,
+        profile: PlaybackProfile? = null
     ): PlaybackProgressDecision {
         if (!durationSeconds.isFinite() || durationSeconds <= 0.0) {
             return PlaybackProgressDecision.Skip(PlaybackProgressSkipReason.InvalidDuration)
@@ -106,15 +108,27 @@ class PlaybackProgressPolicy(
         }
 
         val clampedPosition = positionSeconds.coerceAtMost(durationSeconds)
-        if (clampedPosition < durationSeconds * ignoreFloorFraction) {
+        // Match the server's multiplication order at exact percentage boundaries.
+        val minimum = profile?.savePercent?.toDouble() ?: (ignoreFloorFraction * 100)
+        val completion = profile?.completionPercent?.toDouble()
+            ?: (completionThresholdFraction * 100)
+        if (clampedPosition * 100 < durationSeconds * minimum) {
             return PlaybackProgressDecision.Skip(PlaybackProgressSkipReason.BelowIgnoreFloor)
         }
-        val completesPlayback = clampedPosition >= durationSeconds * completionThresholdFraction
+        // A known duration can precede playback. At a zero floor even a startup
+        // tick or a failed start's final zero would clear a watched title.
+        if (clampedPosition == 0.0 &&
+            savedPositionSeconds == null &&
+            trigger != PlaybackProgressTrigger.Seek
+        ) {
+            return PlaybackProgressDecision.Skip(PlaybackProgressSkipReason.NoProgressYet)
+        }
+        val completesPlayback = clampedPosition * 100 >= durationSeconds * completion
 
         when (trigger) {
             PlaybackProgressTrigger.Periodic -> {
                 val lastSaved = savedPositionSeconds
-                val crossingCompletion = completesPlayback && !savedCompleted
+                val crossingCompletion = completesPlayback && !savedAboveThreshold
                 val movedEnough = lastSaved == null ||
                     abs(clampedPosition - lastSaved) >= minimumPositionDeltaSeconds
                 if (!crossingCompletion && !movedEnough) {
@@ -139,10 +153,13 @@ class PlaybackProgressPolicy(
         )
     }
 
-    /** Advances throttle and completion state after a successful save. */
-    fun onSaveSucceeded(decision: PlaybackProgressDecision.Save) {
+    /** A later server threshold must not make every tick bypass the throttle. */
+    fun onSaveSucceeded(
+        decision: PlaybackProgressDecision.Save,
+        completed: Boolean = decision.completesPlayback
+    ) {
         savedPositionSeconds = decision.positionSeconds
-        savedCompleted = decision.completesPlayback
+        savedAboveThreshold = completed || decision.completesPlayback
         savedFinal = decision.trigger == PlaybackProgressTrigger.Final
     }
 
@@ -152,13 +169,13 @@ class PlaybackProgressPolicy(
     /** Starts fresh throttle state for the next item. */
     fun reset() {
         savedPositionSeconds = null
-        savedCompleted = false
+        savedAboveThreshold = false
         savedFinal = false
     }
 
     companion object {
         const val DEFAULT_MINIMUM_POSITION_DELTA_SECONDS: Double = 5.0
-        const val DEFAULT_COMPLETION_THRESHOLD_FRACTION: Double = 0.95
-        const val DEFAULT_IGNORE_FLOOR_FRACTION: Double = 0.05
+        const val DEFAULT_COMPLETION_THRESHOLD_FRACTION = PlaybackProfile.DEFAULT_COMPLETION / 100.0
+        const val DEFAULT_IGNORE_FLOOR_FRACTION = PlaybackProfile.DEFAULT_SAVE / 100.0
     }
 }

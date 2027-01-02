@@ -28,6 +28,9 @@ import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.api.ArtworkFetchResult
+import blue.mariner.mariner.core.api.PlaybackStateResponse
+import blue.mariner.mariner.core.api.PlaybackSyncResponse
+import blue.mariner.mariner.core.api.WatchedDetailResponse
 import blue.mariner.mariner.core.design.MarinerImageLoader
 import blue.mariner.mariner.core.design.MarinerImageRendition
 import blue.mariner.mariner.core.design.MarinerTheme
@@ -37,6 +40,7 @@ import blue.mariner.mariner.tv.discovery.TvDiscoveryMapper
 import blue.mariner.mariner.tv.discovery.TvItemDetailScreen
 import blue.mariner.mariner.tv.discovery.TvItemDetailState
 import blue.mariner.mariner.tv.discovery.TvMetadataUi
+import blue.mariner.mariner.tv.discovery.tvWatched
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -138,6 +142,59 @@ class TvItemDetailFocusTest {
     ) {
         val viewport = DpRect(0.dp, 0.dp, width.dp, height.dp)
         assertInsideTvSafeCrop(name, bounds, fivePercentSafeCrop(viewport), tolerance = 0.5f)
+    }
+
+    @Test
+    fun `resume and watched actions retain remote focus during and after a save`() {
+        setLeanback(true)
+        val owner = requireNotNull(FakeTvSessionGateway().currentSignOutFence())
+        val detail = loadedState().detail
+        val saved = PlaybackStateResponse(detail.id, 12.0, 40.0, false, 1)
+        val seed = PlaybackSyncResponse(1, owner.userId, 5, saved, "current", true)
+        val item = sampleTvItemDetail().copy(watched = WatchedDetailResponse(true, seed))
+        var watched by mutableStateOf(requireNotNull(item.tvWatched(owner)))
+        var saves = 0
+        var plays = 0
+        composeRule.setContent {
+            MarinerTheme {
+                TvItemDetailScreen(
+                    state = TvItemDetailState.Loaded(detail.copy(watched = watched)),
+                    onBack = {},
+                    onRetry = {},
+                    onPlay = { _, _ -> plays++ },
+                    onWatched = {
+                        saves++
+                        watched = it.copy(busy = true)
+                    }
+                )
+            }
+        }
+        fun button(id: Int) = composeRule.onNodeWithText(context.getString(id))
+        button(R.string.tvHome_resume).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionRight)
+        }
+        button(R.string.tvDetail_markWatched).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        button(R.string.tvCommon_loading).assertIsFocused().assertIsNotEnabled().performKeyInput {
+            pressKey(Key.DirectionCenter)
+        }
+        composeRule.runOnIdle {
+            watched = watched.copy(
+                busy = false,
+                snapshot = seed.copy(revision = 6, state = saved.copy(completed = true))
+            )
+        }
+        button(R.string.tvDetail_markUnwatched).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionLeft)
+        }
+        button(R.string.tvDetail_play).assertIsFocused().performKeyInput {
+            pressKey(Key.DirectionCenter)
+            pressKey(Key.DirectionUp)
+        }
+        button(R.string.tvCommon_back).assertIsFocused()
+        assertEquals(1, saves)
+        assertEquals(1, plays)
     }
 
     @Test

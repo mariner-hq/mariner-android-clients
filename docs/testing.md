@@ -612,6 +612,15 @@ that crosses the cap.
   reachability in the JVM test harness, not installed-device layout, touch,
   TalkBack or physical-device checks; manual installed checks remain in
   `docs/release.md`.
+- Picture-in-picture tests cover playing-state eligibility, explicit entry,
+  expansion and cleanup. Check real window transitions per `docs/release.md`.
+- Music queue tests cover loaded page order, repeated and missing tracks,
+  choosing a starting occurrence, bounded transport, paused and background
+  endings, replay, stale callbacks, Back, cold restoration and sign-out.
+- Mobile mini-player tests cover explicit minimize, keyboard focus, large RTL
+  text above the tabs, tablet navigation, restoration over another tab,
+  replacement and expiry, single launch and progress ownership, HLS parking,
+  countdown cancellation and delayed next-up offers.
 - Mobile playback controls share a virtual clock, recording accessibility
   manager and lifecycle host across input, lifecycle, layout, media contrast,
   immersive playback and settings navigation tests. Both the standalone host
@@ -642,7 +651,17 @@ that crosses the cap.
   mode/error mapping, player screen states, tap-to-toggle visibility, ten-second
   seeks, direct subtitle selection and split-clock geometry in RTL/large-font
   layouts.
-- The OpenAPI 0.5.0 manifest covers 93 endpoints and 93 DTOs. Playback tests
+- The OpenAPI 0.6.0 manifest covers 100 endpoints and 104 DTOs. Personal list
+  tests exercise legacy arrays, complete multi-page responses and malformed,
+  repeated or failed continuations before download reconciliation. TV sign-in
+  tests cover public code display, address-only QR pixels and margins on both
+  store flavors, polling delays, retries, expiry, cancellation
+  and password fallback. Mobile Account tests exercise code decisions, global
+  sign-out confirmation and cleanup across viewer changes. Episode navigation
+  tests check one shared forward lookup, no history reads before visibility,
+  batched progress, legacy fallback and stale responses. Watched actions cover
+  revision conflicts, queued offline work, late saves during Back and expired
+  sessions. Playback tests
   cover one launch across HLS reader changes, uncertain writes, explicit
   replay, stale saves, viewer changes and missing legacy routes. Offline
   tests block an upload while playback finishes, reopen Room, retry the same
@@ -1115,6 +1134,9 @@ that crosses the cap.
 - `NativePlaybackSettingsTest` covers independent audio and caption overrides,
   unsupported and stale choices, resolution caps, speed and paused position.
   Compose settings tests cover mobile selection and TV Back focus restoration.
+- `TvPlaybackMarkersTest` covers direct and HLS seeks, progress, pending
+  analysis, unavailable markers, expiry and late responses. `TvMarkerActionsTest`
+  exercises D-pad navigation, Back, RTL, prompt expiry and chapter selection.
 - TV playback control tests cover `TvPlaybackControlsHolder` with an injected
   clock (idle deadline boundaries, progress ticks not resetting the deadline,
   interaction extending it, ineligible reveal and persistent visibility, 6

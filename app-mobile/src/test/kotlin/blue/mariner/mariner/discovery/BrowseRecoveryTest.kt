@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
@@ -188,12 +189,15 @@ internal class BrowseRecoveryTest : BrowseGeometryFixture() {
             }
         )
         val viewport = composeRule.onNodeWithTag(layout.viewportTag)
+        composeRule.waitForIdle()
+        assertEquals(0, loadMores)
         viewport.performScrollToIndex(entries.size)
         composeRule.waitForIdle()
+        assertEquals(1, loadMores)
         composeRule.onNodeWithText(anchor).assertIsDisplayed()
         val anchorBefore = composeRule.onNodeWithText(anchor)
             .fetchSemanticsNode().boundsInRoot.top - viewport.fetchSemanticsNode().boundsInRoot.top
-        composeRule.onNodeWithTag("browse-load-more").performClick()
+        composeRule.onNodeWithTag("browse-load-more").assertIsNotEnabled()
         composeRule.waitForIdle()
         assertEquals(1, loadMores)
         assertEquals(0, refreshes)
@@ -212,6 +216,7 @@ internal class BrowseRecoveryTest : BrowseGeometryFixture() {
             retryBounds.top >= after.bottom - 1f
         )
         composeRule.onNodeWithTag("browse-load-more").assertDoesNotExist()
+        assertEquals(1, loadMores)
         val anchorAfter = composeRule.onNodeWithText(anchor)
             .assertIsDisplayed()
             .fetchSemanticsNode().boundsInRoot.top - after.top

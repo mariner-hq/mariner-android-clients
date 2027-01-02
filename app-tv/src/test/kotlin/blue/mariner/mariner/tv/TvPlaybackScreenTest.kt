@@ -56,7 +56,15 @@ class TvPlaybackScreenTest {
 
     @Test
     fun `player settings select native tracks and return focus without closing playback`() {
-        val audio = NativeOption(NativeSetting.Audio, false, 2, label = "Commentary")
+        val audio = NativeOption(
+            NativeSetting.Audio,
+            false,
+            2,
+            "fr",
+            "Director",
+            serverAudioIndex = 17,
+            commentary = true
+        )
         val text = NativeOption(NativeSetting.Captions, false, 1, label = "English CC")
         val changes = mutableListOf<NativeOption>()
         composeRule.setContent {

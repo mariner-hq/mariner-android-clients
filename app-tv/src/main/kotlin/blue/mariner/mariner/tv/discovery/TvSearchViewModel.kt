@@ -131,7 +131,7 @@ class TvSearchViewModel @Inject constructor(
                     suggestion = previous?.suggestion ?: response.trimmedSuggestion,
                     total = response.total,
                     nextOffset = window.nextOffsetInt,
-                    hasMore = window.hasMore
+                    hasMore = window.hasMore && window.nextOffsetInt > offset
                 )
             },
             failure = { message ->

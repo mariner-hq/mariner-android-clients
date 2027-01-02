@@ -20,6 +20,7 @@ internal class TvLoginFocus(
     private val fields = TvLoginField.entries.associateWith { FocusRequester() }
     val continueButton = FocusRequester()
     val connectButton = FocusRequester()
+    val codeButton = FocusRequester()
     val changeServer = FocusRequester()
     var pending by mutableStateOf<TvLoginField?>(initialField)
     var focused by mutableStateOf<TvLoginField?>(null)

@@ -29,16 +29,21 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.playbackMediaColors
+import blue.mariner.mariner.core.playback.EpisodeNavigationState
 import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.PlaybackMarker
+import blue.mariner.mariner.core.playback.withServerAudio
 
 @Composable
 fun TvPlaybackRoute(
     itemId: String,
     title: String,
     onBack: () -> Unit,
-    viewModel: TvPlaybackViewModel = hiltViewModel()
+    viewModel: TvPlaybackViewModel = hiltViewModel(),
+    onEpisode: ((String, String) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val episodes by viewModel.episodeNavigation.collectAsStateWithLifecycle()
     val settings = viewModel.playbackEngine.nativeSettings
     val options = settings?.options?.collectAsStateWithLifecycle()?.value.orEmpty()
     LaunchedEffect(itemId, title) { viewModel.load(itemId, title) }
@@ -48,13 +53,21 @@ fun TvPlaybackRoute(
     }
     BackHandler(onBack = handleClose)
     TvPlaybackScreen(
-        state = state.copy(nativeOptions = options),
-        onNativeOption = { settings?.select(it) },
+        state = state.copy(nativeOptions = options.withServerAudio(state.nativeOptions)),
+        episodes = episodes.takeIf { onEpisode != null },
+        onEpisode = { id, name ->
+            viewModel.close()
+            onEpisode?.invoke(id, name)
+        },
+        onNativeOption = {
+            if (it.serverAudioIndex != null) viewModel.switchAudio(it) else settings?.select(it)
+        },
         onClose = handleClose,
         onRetry = viewModel::retry,
         onReplay = viewModel::replay,
         onTogglePlayPause = viewModel::togglePlayPause,
         onSeek = viewModel::seekTo,
+        onMarker = viewModel::selectMarker,
         playerSurface = { modifier ->
             TvPlaybackSurface(engine = viewModel.playbackEngine, modifier = modifier)
         }
@@ -70,7 +83,10 @@ fun TvPlaybackScreen(
     onTogglePlayPause: () -> Unit,
     onSeek: (Long) -> Unit,
     modifier: Modifier = Modifier,
+    onMarker: (PlaybackMarker) -> Unit = { onSeek(it.targetMs(state.durationMs)) },
     onNativeOption: (NativeOption) -> Unit = {},
+    episodes: TvEpisodeNavigation? = null,
+    onEpisode: (String, String) -> Unit = { _, _ -> },
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
 ) {
     val context = LocalContext.current
@@ -102,7 +118,10 @@ fun TvPlaybackScreen(
         onReplay = onReplay,
         onTogglePlayPause = onTogglePlayPause,
         onSeek = onSeek,
+        onMarker = onMarker,
         controls = controls,
+        episodes = episodes,
+        onEpisode = onEpisode,
         onNativeOption = onNativeOption,
         touchExplorationEnabled = touchExplorationEnabled,
         modifier = modifier,
@@ -121,7 +140,10 @@ internal fun TvPlaybackScreenContent(
     controls: TvPlaybackControlsHolder,
     touchExplorationEnabled: Boolean,
     modifier: Modifier = Modifier,
+    onMarker: (PlaybackMarker) -> Unit = { onSeek(it.targetMs(state.durationMs)) },
     onNativeOption: (NativeOption) -> Unit = {},
+    episodes: TvEpisodeNavigation? = null,
+    onEpisode: (String, String) -> Unit = { _, _ -> },
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) }
 ) {
     val closeFocus = remember { FocusRequester() }
@@ -129,18 +151,28 @@ internal fun TvPlaybackScreenContent(
     val replayFocus = remember { FocusRequester() }
     val rootFocus = remember { FocusRequester() }
     val settingsFocus = remember { FocusRequester() }
-    val canConfigure = state.nativeOptions.isNotEmpty() &&
-        (state.phase == TvPlaybackUiPhase.Ready || state.phase == TvPlaybackUiPhase.Buffering)
+    val episodeFocus = remember { FocusRequester() }
+    val markerFocus = remember(state.itemId) { TvMarkerFocus() }
+    val browser = episodes?.navigation?.state?.collectAsStateWithLifecycle()?.value
+        ?: EpisodeNavigationState()
+    val transport = state.phase == TvPlaybackUiPhase.Ready ||
+        state.phase == TvPlaybackUiPhase.Buffering
+    val showEpisodes = transport || state.phase == TvPlaybackUiPhase.Ended
+    val canConfigure = state.nativeOptions.isNotEmpty() && transport
     var settingsOpen by remember(state.itemId, canConfigure) { mutableStateOf(false) }
+    val chapters = transport && state.markers.chapters.isNotEmpty()
+    val skip = state.markers.skip.takeIf { state.phase == TvPlaybackUiPhase.Ready }
+    var revealSkip by remember(state.itemId, skip) { mutableStateOf(false) }
+    var chaptersOpen by remember(state.itemId, chapters) { mutableStateOf(false) }
     var scrubFraction by remember(state.itemId) { mutableStateOf<Float?>(null) }
     TvPlaybackIdleEffect(
         state,
         controls,
-        scrubFraction != null || settingsOpen,
+        scrubFraction != null || settingsOpen || browser.open || chaptersOpen || markerFocus.active,
         touchExplorationEnabled
     )
-    LaunchedEffect(controls.visible, state.phase) {
-        if (settingsOpen) return@LaunchedEffect
+    LaunchedEffect(controls.visible, if (transport) TvPlaybackUiPhase.Ready else state.phase) {
+        if (settingsOpen || browser.open || chaptersOpen) return@LaunchedEffect
         if (!controls.visible) {
             if (state.phase == TvPlaybackUiPhase.Ready) {
                 rootFocus.requestFocus()
@@ -151,7 +183,14 @@ internal fun TvPlaybackScreenContent(
             TvPlaybackUiPhase.Idle,
             TvPlaybackUiPhase.Loading -> closeFocus.requestFocus()
             TvPlaybackUiPhase.Ready,
-            TvPlaybackUiPhase.Buffering -> playPauseFocus.requestFocus()
+            TvPlaybackUiPhase.Buffering -> {
+                if (revealSkip && skip != null) {
+                    markerFocus.skip.requestFocus()
+                    revealSkip = false
+                } else {
+                    playPauseFocus.requestFocus()
+                }
+            }
             TvPlaybackUiPhase.Ended -> replayFocus.requestFocus()
             is TvPlaybackUiPhase.Failed -> Unit
         }
@@ -163,7 +202,9 @@ internal fun TvPlaybackScreenContent(
             .fillMaxSize()
             .background(media.backdrop)
             .focusRequester(rootFocus)
-            .tvPlayerRemote(state, controls, onTogglePlayPause, onSeek)
+            .tvPlayerRemote(state, controls, onTogglePlayPause, onSeek) {
+                revealSkip = skip != null
+            }
             .focusable(enabled = !controls.visible)
     ) {
         playerSurface(Modifier.matchParentSize())
@@ -190,20 +231,49 @@ internal fun TvPlaybackScreenContent(
                     interact()
                     onClose()
                 }
+                if (episodes != null && showEpisodes) {
+                    TvEpisodeActions(
+                        episodes,
+                        browser,
+                        state.phase == TvPlaybackUiPhase.Ended,
+                        episodeFocus,
+                        closeFocus,
+                        onEpisode,
+                        Modifier.padding(horizontal = horizontal)
+                    )
+                }
             }
             Box(
                 modifier = Modifier.fillMaxWidth().weight(1f)
                     .padding(horizontal = horizontal),
                 contentAlignment = Alignment.Center
             ) {
-                TvPlaybackStatus(state.phase, replayFocus, onReplay, onRetry)
+                TvPlaybackStatus(state.phase, replayFocus, onReplay, onRetry) {
+                    if (episodes != null) TvNextUp(episodes, browser, replayFocus, onEpisode)
+                }
             }
-            val showTransportControls = when (state.phase) {
-                TvPlaybackUiPhase.Ready,
-                TvPlaybackUiPhase.Buffering -> true
-                else -> false
+            if (transport) {
+                TvMarkerActions(
+                    chapters,
+                    skip,
+                    markerFocus,
+                    playPauseFocus,
+                    controls.visible,
+                    Modifier.padding(
+                        horizontal = horizontal,
+                        vertical = if (controls.visible) MarinerSpacing.sm else vertical
+                    ),
+                    open = {
+                        interact()
+                        chaptersOpen = true
+                    },
+                    select = {
+                        interact()
+                        onMarker(it)
+                    }
+                )
             }
-            if (controls.visible && showTransportControls) {
+            if (controls.visible && transport) {
                 TvPlaybackControlBar(
                     state = state,
                     horizontalInset = horizontal,
@@ -224,6 +294,11 @@ internal fun TvPlaybackScreenContent(
                         interact()
                     },
                     playPauseFocus = playPauseFocus,
+                    markerFocus = when {
+                        skip != null -> markerFocus.skip
+                        chapters -> markerFocus.chapters
+                        else -> FocusRequester.Default
+                    },
                     onTogglePlayPause = {
                         interact()
                         onTogglePlayPause()
@@ -235,11 +310,26 @@ internal fun TvPlaybackScreenContent(
                 )
             }
         }
+        if (chaptersOpen) {
+            TvChapterBrowser(state.markers) { marker ->
+                chaptersOpen = false
+                interact()
+                markerFocus.chapters.requestFocus()
+                marker?.let(onMarker)
+            }
+        }
         if (settingsOpen) {
             TvPlaybackSettings(state.nativeOptions, onNativeOption) {
                 settingsOpen = false
                 interact()
                 settingsFocus.requestFocus()
+            }
+        }
+        if (episodes != null && browser.open) {
+            TvEpisodeBrowser(episodes.navigation, browser, onEpisode) {
+                episodes.navigation.close()
+                interact()
+                if (showEpisodes) episodeFocus.requestFocus()
             }
         }
     }

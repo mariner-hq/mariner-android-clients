@@ -24,8 +24,8 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 @Composable
 internal fun ItemDetailHero(
     detail: ItemDetailUi,
-    party: ItemDetailPartyUi,
-    favorite: ItemFavoriteUi,
+    state: ItemDetailUiState,
+    onWatched: ((ItemWatched) -> Unit)?,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
     onSubtitles: ((String, String) -> Unit)?,
@@ -48,6 +48,7 @@ internal fun ItemDetailHero(
         separator = separator
     )
     val hasItemAction = onPlay != null ||
+        (state.watched != null && onWatched != null) ||
         onDownload != null ||
         onSubtitles != null ||
         onStartParty != null ||
@@ -85,8 +86,8 @@ internal fun ItemDetailHero(
                 { columns ->
                     ItemDetailActions(
                         detail = detail,
-                        party = party,
-                        favorite = favorite,
+                        state = state,
+                        onWatched = onWatched,
                         onPlay = onPlay,
                         onDownload = onDownload,
                         onSubtitles = onSubtitles,
@@ -109,8 +110,8 @@ internal fun ItemDetailHero(
 @Composable
 internal fun ItemDetailActions(
     detail: ItemDetailUi,
-    party: ItemDetailPartyUi,
-    favorite: ItemFavoriteUi,
+    state: ItemDetailUiState,
+    onWatched: ((ItemWatched) -> Unit)?,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
     onSubtitles: ((String, String) -> Unit)?,
@@ -122,25 +123,21 @@ internal fun ItemDetailActions(
     displayTitle: String,
     modifier: Modifier = Modifier
 ) {
-    val hasAnyAction = onPlay != null ||
-        onDownload != null ||
-        onSubtitles != null ||
-        onStartParty != null ||
-        onJoinParty != null ||
-        onToggleFavorite != null ||
-        onAddToCollection != null
-    if (!hasAnyAction || detail.id.isBlank()) return
+    val party = state.party
+    val favorite = state.favorite
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
     ) {
         if (onPlay != null) {
-            val playDescription = stringResource(
-                R.string.playback_playItem,
-                displayTitle
-            )
+            val (label, description) = when (state.playAction) {
+                DetailPlayAction.Play -> R.string.playback_play to R.string.playback_playItem
+                DetailPlayAction.Resume -> R.string.home_resume to R.string.home_resumeItem
+                DetailPlayAction.PlayAgain -> R.string.detail_again to R.string.detail_againItem
+            }
+            val playDescription = stringResource(description, displayTitle)
             MarinerPrimaryButton(
-                text = stringResource(R.string.playback_play),
+                text = stringResource(label),
                 onClick = { onPlay(detail.id, detail.title) },
                 leadingIcon = MarinerIcon.Play,
                 useBrandAccent = true,
@@ -151,6 +148,9 @@ internal fun ItemDetailActions(
             )
         }
         val actionSpecs = mutableListOf<DetailActionSpec>()
+        if (state.watched != null && onWatched != null) {
+            actionSpecs += watchedAction(state.watched, displayTitle, onWatched)
+        }
         if (onDownload != null) {
             actionSpecs += DetailActionSpec(
                 text = stringResource(R.string.detail_download),
@@ -262,4 +262,33 @@ internal fun ItemDetailActions(
             }
         }
     }
+}
+
+@Composable
+private fun watchedAction(
+    status: ItemWatched,
+    title: String,
+    onWatched: (ItemWatched) -> Unit
+): DetailActionSpec {
+    val (label, icon) = when {
+        status.needsRead -> R.string.detail_checkStatus to MarinerIcon.Refresh
+        status.completed -> R.string.detail_markUnwatched to MarinerIcon.Retry
+        else -> R.string.detail_markWatched to MarinerIcon.Check
+    }
+    val text = stringResource(label)
+    return DetailActionSpec(
+        text = text,
+        contentDescription = stringResource(R.string.detail_watchAction, text, title),
+        icon = icon,
+        onClick = { onWatched(status) },
+        enabled = !status.busy,
+        busy = status.busy,
+        errorMessage = when {
+            status.busy -> null
+            status.conflict -> stringResource(R.string.detail_statusChanged)
+            status.needsRead || status.pending != null ->
+                stringResource(R.string.detail_watchFailed)
+            else -> null
+        }
+    )
 }

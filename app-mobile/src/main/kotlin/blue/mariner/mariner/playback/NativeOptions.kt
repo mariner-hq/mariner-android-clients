@@ -50,7 +50,9 @@ internal fun NativeOptions(
                     stringResource(R.string.nativePlayer_track, choice.ordinal),
                     stringResource(R.string.nativePlayer_channels, choice.channels),
                     stringResource(R.string.playback_subtitlesOff),
-                    stringResource(R.string.nativePlayer_automatic)
+                    stringResource(R.string.nativePlayer_automatic),
+                    stringResource(R.string.nativePlayer_commentary),
+                    stringResource(R.string.nativePlayer_audioDescription)
                 )
                 if (setting == NativeSetting.Speed || setting == NativeSetting.Quality) {
                     TextButton(

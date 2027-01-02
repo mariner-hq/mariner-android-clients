@@ -145,5 +145,8 @@ data class AccountUiState(
     val theme: AccountThemeUi = AccountThemeUi(),
     val isAvatarPickerOpen: Boolean = false,
     val isSavingAvatar: Boolean = false,
-    val avatarError: String? = null
+    val avatarError: String? = null,
+    val accessBusy: Boolean = false,
+    val accessError: String? = null,
+    val accessNotice: String? = null
 )

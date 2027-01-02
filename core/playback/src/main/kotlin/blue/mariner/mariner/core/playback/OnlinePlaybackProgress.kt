@@ -34,6 +34,7 @@ class OnlinePlaybackProgress(
     private val gateway: PlaybackProgressGateway,
     private val itemId: String,
     private val viewer: String,
+    private val onAccepted: () -> Unit = {},
     private val isCurrent: () -> Boolean
 ) {
     private class Attempt(val request: PlaybackSyncRequest, val play: Long)
@@ -90,30 +91,33 @@ class OnlinePlaybackProgress(
         return state?.takeIf { it.mediaItemId == itemId }
     }
 
-    suspend fun save(sample: PlaybackProgressDecision.Save, play: Long) {
+    /** Only an accepted sample advances the throttle. The server owns completion. */
+    suspend fun save(sample: PlaybackProgressDecision.Save, play: Long): PlaybackStateResponse? {
         checkOwnership()
-        if (retired || play < latestPlay) return
+        if (retired || play < latestPlay) return null
         latestPlay = play
         val position = sample.positionSeconds
         val duration = sample.durationSeconds
         if (legacy) {
-            gateway.updatePlaybackState(itemId, PlaybackUpdateRequest(position, duration))
+            val request = PlaybackUpdateRequest(position, duration)
+            val saved = gateway.updatePlaybackState(itemId, request)
             checkOwnership()
-            return
+            return saved?.takeIf { it.mediaItemId == itemId }?.also { onAccepted() }
         }
         if (position !in 0.0..31_536_000.0 || duration !in 0.0..31_536_000.0 || duration == 0.0) {
-            return
+            return null
         }
         // Resolve an ambiguous receipt first, even when replay overtakes a lost finish.
         pending?.let { previous ->
-            submit(previous)
+            val receipt = submit(previous)
             val same = previous.play == play &&
                 previous.request.positionSeconds == position &&
                 previous.request.durationSeconds == duration
-            if (retired || same) return
+            if (same) return receipt
+            if (retired) return null
         }
-        val base = snapshot ?: return
-        if (finishedPlay == play) return
+        val base = snapshot ?: return null
+        if (finishedPlay == play) return null
         val request = PlaybackSyncRequest(
             intent = if (base.state?.completed == true) "replay" else "progress",
             mutationId = UUID.randomUUID().toString(),
@@ -125,10 +129,10 @@ class OnlinePlaybackProgress(
         )
         val attempt = Attempt(request, play)
         pending = attempt
-        submit(attempt)
+        return submit(attempt)
     }
 
-    private suspend fun submit(attempt: Attempt) {
+    private suspend fun submit(attempt: Attempt): PlaybackStateResponse? {
         checkOwnership()
         val result = try {
             gateway.updatePlaybackSync(itemId, attempt.request)
@@ -146,20 +150,23 @@ class OnlinePlaybackProgress(
         pending = null
         retired = true
         validate(result)
-        if (result.version != 1) return
+        if (result.version != 1) return null
         when (result.outcome) {
             "applied", "duplicate" -> {
-                val base = snapshot ?: return
-                val state = result.state ?: return
-                if (result.revision <= base.revision) return
+                val base = snapshot ?: return null
+                val state = result.state ?: return null
+                if (result.revision <= base.revision) return null
                 if (state.completed) finishedPlay = attempt.play
                 snapshot = result
                 retired = false
+                onAccepted()
+                return state
             }
             "below_floor" -> retired = false
             // A conflict or unexpected outcome ends writes for this entire launch.
-            else -> return
+            else -> return null
         }
+        return null
     }
 
     private suspend fun checkOwnership() {

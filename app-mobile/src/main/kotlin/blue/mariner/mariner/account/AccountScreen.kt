@@ -45,7 +45,8 @@ fun AccountRoute(
     onReplayTour: () -> Unit = {},
     onOpenPreferences: () -> Unit = {},
     reselectToken: Long = 0L,
-    viewModel: AccountViewModel = hiltViewModel()
+    viewModel: AccountViewModel = hiltViewModel(),
+    onOpenActivity: () -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -84,8 +85,11 @@ fun AccountRoute(
         onRevokeDevice = viewModel::revokeDevice,
         onRevokeSession = viewModel::revokeSession,
         onSignOut = onSignOut,
+        onDecideDevice = viewModel::decideDevice,
+        onLogoutEverywhere = { viewModel.logoutEverywhere(it, onSignOut) },
         onReplayTour = onReplayTour,
         onOpenPreferences = onOpenPreferences,
+        onOpenActivity = onOpenActivity,
         onSelectTheme = viewModel::selectTheme,
         onRetryThemeCatalog = viewModel::retryThemeCatalog,
         onOpenAvatarPicker = viewModel::openAvatarPicker,
@@ -123,7 +127,10 @@ fun AccountScreen(
     onOpenAvatarPicker: () -> Unit = {},
     onDismissAvatarPicker: () -> Unit = {},
     onSelectAvatar: (String?) -> Unit = {},
-    reselectToken: Long = 0L
+    reselectToken: Long = 0L,
+    onDecideDevice: (SessionSignOutFence, String, Boolean) -> Unit = { _, _, _ -> },
+    onLogoutEverywhere: (SessionSignOutFence) -> Unit = {},
+    onOpenActivity: () -> Unit = {}
 ) {
     val scrollState = rememberScrollState()
     var handledReselect by rememberSaveable { mutableLongStateOf(reselectToken) }
@@ -188,6 +195,11 @@ fun AccountScreen(
                     contentDescription = preferencesDescription
                 }
             )
+            MarinerSecondaryButton(
+                text = stringResource(R.string.activity_title),
+                onClick = onOpenActivity,
+                modifier = Modifier.fillMaxWidth()
+            )
             state.profile?.let { AccountProfileDetails(it) }
             if (state.theme.visible) {
                 AccountAppearanceCard(
@@ -220,6 +232,7 @@ fun AccountScreen(
                 onNewPasswordChange = onNewPasswordChange,
                 onChangePassword = onChangePassword
             )
+            AccountAccessCard(state, onDecideDevice, onLogoutEverywhere)
             AccountDevicesCard(
                 state = state,
                 onRetry = onRetryDevices,
@@ -243,7 +256,7 @@ fun AccountScreen(
                 )
             }
             AccountSignOutSection(
-                fence = state.signOutFence,
+                fence = state.signOutFence.takeUnless { state.accessBusy },
                 onSignOut = onSignOut
             )
         }

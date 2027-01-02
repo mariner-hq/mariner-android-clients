@@ -194,7 +194,7 @@ internal class BrowseQueryTest : BrowseViewModelFixture() {
                     )
                 }
             }
-            loadMovies()
+            viewModel.retry()
             viewModel.uiState.awaitState {
                 (it.state as? BrowseState.Loaded)?.entries?.singleOrNull()?.id == "fresh"
             }

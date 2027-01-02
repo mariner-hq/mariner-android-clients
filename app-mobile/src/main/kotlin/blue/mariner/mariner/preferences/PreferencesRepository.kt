@@ -4,7 +4,9 @@ import blue.mariner.mariner.account.AccountGateway
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
@@ -34,7 +36,8 @@ class PreferencesRepository(
     sessionGateway: SessionGateway,
     private val errorMessages: MarinerErrorMessages,
     private val invalidations: ViewerInvalidationBus,
-    private val scope: CoroutineScope
+    private val scope: CoroutineScope,
+    private val cache: PlaybackProfileCache? = null
 ) : PreferencesStore {
     private val mutableState = MutableStateFlow(PreferencesState())
     override val state: StateFlow<PreferencesState> = mutableState.asStateFlow()
@@ -44,7 +47,16 @@ class PreferencesRepository(
         effectiveState.asStateFlow()
 
     private val session = PreferenceSession(sessionGateway, scope)
+
+    override fun forViewer(viewer: SessionSignOutFence?): PlaybackPreferences =
+        if (viewer != null && session.owner?.fence == viewer) {
+            playbackPreferences.value
+        } else {
+            PlaybackPreferences()
+        }
+
     private var foreground = false
+    private var cachedProfile: PlaybackProfile? = null
     private var loadJob: Job? = null
     private val writes = mutableMapOf<String, Write>()
     private var revision = 0L
@@ -58,6 +70,7 @@ class PreferencesRepository(
             writes.clear()
             previous.forEach { it.job.cancel() }
             confirmations.clear()
+            cachedProfile = null
             val expired = state.value.authExpired && session.owner == null
             publish(PreferencesState(authExpired = expired))
             ensureLoaded()
@@ -87,6 +100,12 @@ class PreferencesRepository(
         publish(state.value.copy(loading = true, error = null, authExpired = false))
         val job = scope.launch(start = CoroutineStart.LAZY) {
             if (!session.isCurrent(owner)) return@launch
+            if (!state.value.loaded && cachedProfile == null && cache != null) {
+                val restored = cache.read(owner.fence)
+                if (!isActive || !session.isCurrent(owner)) return@launch
+                cachedProfile = restored
+                publish(state.value)
+            }
             try {
                 val records = readSnapshot()
                 if (!isActive || !session.isCurrent(owner)) return@launch
@@ -283,7 +302,13 @@ class PreferencesRepository(
             if (record.key == key) record.withValue(response.value, response.source) else record
         }
         publish(current.copy(preferences = updated))
-        if (key != PreferenceKeys.HOME_ORDERING && key != PreferenceKeys.INTERFACE_LANGUAGE) return
+        if (key != PreferenceKeys.HOME_ORDERING &&
+            key != PreferenceKeys.INTERFACE_LANGUAGE &&
+            key != PreferenceKeys.SAVE_PERCENT &&
+            key != PreferenceKeys.COMPLETION_PERCENT
+        ) {
+            return
+        }
         if (previous == null || !PreferenceJson.equivalent(previous, response.value)) {
             invalidations.signal(setOf(ViewerInvalidationTarget.Home))
         }
@@ -295,8 +320,22 @@ class PreferencesRepository(
     }
 
     private fun publish(next: PreferencesState) {
+        val playback = next.effectivePlayback
+        val owner = session.owner
+        if (next.loaded && owner != null && cache != null && cachedProfile != playback.profile) {
+            cachedProfile = playback.profile
+            scope.launch {
+                if (session.isCurrent(owner) && !cache.write(owner.fence, playback.profile)) {
+                    if (session.isCurrent(owner)) cachedProfile = null
+                }
+            }
+        }
         mutableState.value = next
-        effectiveState.value = next.effectivePlayback
+        effectiveState.value = if (next.loaded) {
+            playback
+        } else {
+            playback.copy(profile = cachedProfile ?: playback.profile)
+        }
     }
 
     private data class Confirmation(val revision: Long, val response: PreferenceAppliedResponse)

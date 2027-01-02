@@ -539,16 +539,13 @@ class TvDetailRemoteFocusTest {
         assertFocusedInsideSafe("first episode")
         composeRule.onNodeWithText("Episode 9").assertDoesNotExist()
 
-        repeat(7) { composeRule.pressFocused(Key.DirectionDown) }
+        composeRule.onNodeWithText("Episode 1").performKeyInput {
+            repeat(7) { pressKey(Key.DirectionDown) }
+        }
         composeRule.onNodeWithText("Episode 8").assertIsFocused().assertIsDisplayed()
         assertFocusedInsideSafe("episode 8")
+        assertEquals(1, loadMoreCalls)
         composeRule.pressFocused(Key.DirectionDown)
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
-            .assertIsFocused()
-            .assertIsDisplayed()
-        assertFocusedInsideSafe("load more")
-        composeRule.pressFocused(Key.DirectionCenter)
-        composeRule.waitForIdle()
         assertEquals(1, loadMoreCalls)
         composeRule.onNodeWithText("Episode 9").assertIsFocused().assertIsDisplayed()
         assertFocusedInsideSafe("episode 9")

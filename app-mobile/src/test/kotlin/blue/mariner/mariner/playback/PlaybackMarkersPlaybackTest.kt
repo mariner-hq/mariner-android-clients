@@ -9,6 +9,7 @@ import blue.mariner.mariner.core.playback.PlaybackMarkerAnalysisState
 import blue.mariner.mariner.core.playback.PlaybackMarkerKind
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.error.MarinerErrorMessages
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -28,6 +29,44 @@ class PlaybackMarkersPlaybackTest {
     val mainDispatcherRule = PlaybackTestRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Test
+    fun `disabled markers are unavailable while an unmarked movie loads empty`() = runTest {
+        val gateway = FakePlaybackGateway()
+        val session = PlaybackMarkersSession(
+            gateway,
+            MarinerErrorMessages(context),
+            this,
+            testPlaybackTiming,
+            onChanged = {},
+            onUnauthorized = { error("Unexpected session expiry") }
+        )
+        suspend fun load(id: String): PlaybackChaptersUi {
+            session.start(id) { true }
+            testScheduler.runCurrent()
+            return session.snapshot(id, 0).chapters
+        }
+
+        gateway.markersHandler = { sampleMarkersResponse() }
+        val empty = load("movie") as PlaybackChaptersUi.Loaded
+        assertTrue(empty.chapters.isEmpty())
+        assertEquals(PlaybackMarkerAnalysisState.Completed, empty.analysis)
+
+        for (failure in listOf(
+            MarinerError.Server(404),
+            MarinerError.Server(500),
+            MarinerError.Server(503),
+            MarinerError.Server(503, code = "service_unavailable", retryAfterSeconds = 5),
+            MarinerError.Decoding(IllegalArgumentException())
+        )) {
+            gateway.markersHandler = { throw failure }
+            assertTrue(load("failed") is PlaybackChaptersUi.Failed)
+        }
+        gateway.markersHandler = {
+            throw MarinerError.Server(503, "internal server error", "service_unavailable")
+        }
+        assertEquals(PlaybackChaptersUi.Unavailable, load("disabled"))
+    }
 
     @Test
     fun `markers map chapters and intro skip windows and hide after window ends`() = runTest {

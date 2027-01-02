@@ -49,7 +49,9 @@ sealed interface SeasonDetailState {
         val isLoadingEpisodes: Boolean = false,
         val episodesError: String? = null,
         val isLoadingMore: Boolean = false,
-        val loadMoreError: String? = null
+        val loadMoreError: String? = null,
+        val isRefreshing: Boolean = false,
+        val refreshError: String? = null
     ) : SeasonDetailState
 
     data class Error(val message: String) : SeasonDetailState

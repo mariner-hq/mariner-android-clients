@@ -1,6 +1,7 @@
 package blue.mariner.mariner.core.playback
 
 import androidx.media3.common.C
+import androidx.media3.common.Format
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
@@ -18,6 +19,10 @@ interface NativeSettingsProvider {
 
 enum class NativeSetting { Audio, Captions, Speed, Quality }
 
+/** A multi-audio manifest already has a player-controlled selection. Show one audio menu. */
+fun List<NativeOption>.withServerAudio(audio: List<NativeOption>): List<NativeOption> =
+    if (audio.isEmpty() || any { it.setting == NativeSetting.Audio }) this else audio + this
+
 /** Options are valid only in the snapshot that produced them. */
 class NativeOption(
     val setting: NativeSetting,
@@ -27,14 +32,19 @@ class NativeOption(
     val label: String? = null,
     val channels: Int = 0,
     val speed: Float = 1f,
-    val height: Int = 0
+    val height: Int = 0,
+    val serverAudioIndex: Long? = null,
+    val commentary: Boolean = false,
+    val audioDescription: Boolean = false
 ) {
     fun title(
         locale: Locale,
         trackNumber: String,
         channelCount: String,
         off: String,
-        automatic: String
+        automatic: String,
+        commentaryLabel: String = "",
+        descriptionLabel: String = ""
     ): String {
         val number = NumberFormat.getNumberInstance(locale).apply { isGroupingUsed = false }
         return when (setting) {
@@ -44,7 +54,14 @@ class NativeOption(
                 if (ordinal == 0) return off
                 val name = language?.takeUnless { it == "und" }
                     ?.let { Locale.forLanguageTag(it).getDisplayName(locale) }
-                listOfNotNull(trackNumber, name, label, channelCount.takeIf { channels > 0 })
+                listOfNotNull(
+                    trackNumber,
+                    name,
+                    label,
+                    commentaryLabel.takeIf { commentary },
+                    descriptionLabel.takeIf { audioDescription },
+                    channelCount.takeIf { channels > 0 }
+                )
                     .filter(String::isNotBlank).distinct().joinToString(" · ")
             }
         }
@@ -60,10 +77,31 @@ class NativePlaybackSettings internal constructor() {
     private var targets = emptyMap<NativeOption, TrackSelectionOverride?>()
     private var speed = 1f
     private var maxHeight = Int.MAX_VALUE
+    private var preferredAudio = ""
+    private var captionsOff = false
+    private var captionFormat: Format? = null
+    private var restoreCaption = false
 
-    fun resetForItem() {
+    fun resetForItem(audioLanguage: String = "") {
         speed = 1f
         maxHeight = Int.MAX_VALUE
+        preferredAudio = audioLanguage
+        captionsOff = false
+        captionFormat = null
+        restoreCaption = false
+    }
+
+    /** A manual per-track override still takes priority over the profile language. */
+    fun preferAudio(language: String) {
+        if (language == preferredAudio) return
+        preferredAudio = language
+        player?.applyAudioLanguage()
+    }
+
+    private fun Player.applyAudioLanguage() {
+        trackSelectionParameters = trackSelectionParameters.buildUpon()
+            .setPreferredAudioLanguage(preferredAudio.ifEmpty { null })
+            .build()
     }
 
     internal fun attach(source: Player?) {
@@ -72,6 +110,13 @@ class NativePlaybackSettings internal constructor() {
         targets = emptyMap()
         mutableOptions.value = emptyList()
         if (source == null) return
+        restoreCaption = captionFormat != null
+        if (captionsOff) {
+            source.trackSelectionParameters = source.trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+        }
+        if (preferredAudio.isNotEmpty()) source.applyAudioLanguage()
         if (speed != 1f) source.setPlaybackSpeed(speed)
         if (maxHeight != Int.MAX_VALUE) {
             source.trackSelectionParameters =
@@ -84,6 +129,18 @@ class NativePlaybackSettings internal constructor() {
         if (source !== player) return
         val current = source.currentTracks
         val available = nativeTracks(current)
+        // A replacement reader has new groups. Only restore an unambiguous exact match.
+        if (restoreCaption) {
+            val match = available.values.filterNotNull().singleOrNull {
+                it.type == C.TRACK_TYPE_TEXT && it.format() == captionFormat
+            }
+            if (match != null) {
+                restoreCaption = false
+                source.trackSelectionParameters = source.trackSelectionParameters.buildUpon()
+                    .setOverrideForType(match)
+                    .build()
+            }
+        }
         val choices = buildList {
             addAll(available.keys)
             if (source.isCommandAvailable(Player.COMMAND_SET_SPEED_AND_PITCH)) {
@@ -129,6 +186,11 @@ class NativePlaybackSettings internal constructor() {
             }
             NativeSetting.Audio, NativeSetting.Captions -> {
                 val override = targets[option]
+                if (option.setting == NativeSetting.Captions) {
+                    restoreCaption = false
+                    captionsOff = override == null
+                    captionFormat = override?.format()
+                }
                 source.trackSelectionParameters = parameters.buildUpon().apply {
                     if (override == null) {
                         clearOverridesOfType(C.TRACK_TYPE_TEXT)
@@ -145,6 +207,10 @@ class NativePlaybackSettings internal constructor() {
 
     private fun TrackSelectionParameters.withHeight(height: Int) =
         buildUpon().setMaxVideoSize(Int.MAX_VALUE, height).build()
+
+    @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+    private fun TrackSelectionOverride.format(): Format =
+        mediaTrackGroup.getFormat(trackIndices.single())
 }
 
 internal fun nativeTracks(tracks: Tracks): Map<NativeOption, TrackSelectionOverride?> = buildMap {

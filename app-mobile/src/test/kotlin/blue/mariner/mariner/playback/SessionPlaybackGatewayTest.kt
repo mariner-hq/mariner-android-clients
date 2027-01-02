@@ -171,14 +171,16 @@ class SessionPlaybackGatewayTest {
                 itemId = "item/1",
                 startSeconds = 12.5,
                 clientSessionId = "tab-1",
-                hdr = true
+                hdr = true,
+                audioIndex = 7
             )
             started.cleanup.endHlsSession(started.response.sessionId, "tab-1")
 
             assertEquals("/api/v1/auth/login", server.takeRequest().target)
             val startRequest = server.takeRequest()
             assertEquals(
-                "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1&hdr=true",
+                "/api/v1/items/item%2F1/hls?start_seconds=12.5&client_session_id=tab-1" +
+                    "&hdr=true&audio_index=7",
                 startRequest.target
             )
             assertEquals("Bearer session-token", startRequest.headers["Authorization"])

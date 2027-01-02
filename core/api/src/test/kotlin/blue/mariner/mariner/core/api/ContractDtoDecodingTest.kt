@@ -69,6 +69,13 @@ class ContractDtoDecodingTest {
             """{"probe_state":"pending"}"""
         )
         assertNull(legacyInfo.summary)
+        assertNull(legacyInfo.preferredAudioIndex)
+        assertFalse(legacyInfo.hlsAudioSelection)
+        val track = MarinerJson.decodeFromString<AudioTrackResponse>("""{"track_index":1}""")
+        assertNull(track.title)
+        assertFalse(track.isDefault)
+        assertFalse(track.commentary)
+        assertFalse(track.visualImpaired)
         assertEquals("pending", legacyInfo.probeState)
         assertFalse(legacyInfo.sourceHdr)
         assertFalse(legacyInfo.highBitDepth)
@@ -253,6 +260,7 @@ class ContractDtoDecodingTest {
             """{"id":"item-3","library_id":"library-1"}"""
         )
         assertNull(legacy.missingSince)
+        assertNull(legacy.watched)
     }
 
     @Test

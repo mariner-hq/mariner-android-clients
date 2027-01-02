@@ -36,6 +36,7 @@ import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvEmptyState
 import blue.mariner.mariner.tv.components.TvNoticeBanner
+import blue.mariner.mariner.tv.discovery.rememberPagePrefetch
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
@@ -50,8 +51,8 @@ internal fun <T> TvBrowseGrid(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
     expandPair: Boolean = false,
-    hasMore: Boolean = false,
-    footer: (@Composable () -> Unit)? = null,
+    page: TvEntriesState.Loaded? = null,
+    onLoadMore: () -> Unit = {},
     card: @Composable (T, Modifier) -> Unit
 ) {
     Column(modifier = modifier) {
@@ -74,22 +75,39 @@ internal fun <T> TvBrowseGrid(
             )
         }
         if (cards.isEmpty()) {
+            val canContinue = page?.hasMore == true
             TvEmptyState(
                 title = emptyTitle,
-                message = emptyMessage,
-                actionText = stringResource(R.string.tvCommon_refresh),
-                onAction = onRefresh,
+                message = page?.loadMoreError ?: emptyMessage,
+                actionText = stringResource(
+                    if (canContinue) R.string.tvCommon_loadMore else R.string.tvCommon_refresh
+                ),
+                onAction = if (canContinue) onLoadMore else onRefresh,
                 modifier = Modifier.fillMaxWidth().weight(1f).padding(MarinerSpacing.lg)
             )
             return@Column
         }
         val grid = rememberLazyGridState()
         val focus = remember(grid) { TvGridRowFocus(grid) }
+        val prefetch = rememberPagePrefetch(
+            cards.size,
+            page?.hasMore == true &&
+                !page.isLoadingMore &&
+                page.loadMoreError == null &&
+                !isRefreshing &&
+                refreshError == null,
+            onLoadMore
+        )
         var selected by rememberSaveable { mutableStateOf<String?>(null) }
         var lastIndex by rememberSaveable { mutableIntStateOf(0) }
         val navigation = LocalTvNavigationFocusScope.current
         // A duplicate-only last page removes the focused pager without changing cards.
-        LaunchedEffect(cards, hasMore) {
+        var entered by remember { mutableStateOf(false) }
+        var manual by remember { mutableStateOf(false) }
+        LaunchedEffect(cards, page?.hasMore, page?.nextOffset) {
+            val restore = !entered || manual
+            entered = true
+            manual = false
             if (navigation?.railOwnsDeliberateFocus == true) return@LaunchedEffect
             // Appends leave the index intact. Search by identity only after a reorder.
             val key = selected
@@ -98,7 +116,9 @@ internal fun <T> TvBrowseGrid(
                 lastIndex in cards.indices && identity(cards[lastIndex]) == key -> lastIndex
                 else -> cards.indexOfFirst { identity(it) == key }.coerceAtLeast(0)
             }
-            focus.restore(target)
+            if (restore || target != lastIndex || identity(cards[target]) != key) {
+                focus.restore(target)
+            }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val pairFits = maxWidth >= minimumWidth * 2 + MarinerSpacing.md + MarinerSpacing.lg * 2
@@ -129,13 +149,22 @@ internal fun <T> TvBrowseGrid(
                             .onKeyEvent { focus.handleHorizontalKey(it, index) }
                             .onFocusChanged {
                                 if (it.isFocused) {
+                                    manual = false
                                     selected = identity(item)
                                     lastIndex = index
+                                    prefetch(index, grid.layoutInfo.maxSpan)
                                 }
                             }
                     )
                 }
-                if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+                if (page != null) {
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        EntriesFooter(page, manual) {
+                            manual = true
+                            onLoadMore()
+                        }
+                    }
+                }
             }
         }
     }

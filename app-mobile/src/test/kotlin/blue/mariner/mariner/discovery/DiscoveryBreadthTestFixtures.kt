@@ -41,6 +41,8 @@ internal data class PeopleCall(
 internal data class PersonCreditsCall(val id: String, val offset: Long?, val limit: Long?)
 
 internal class FakeDiscoveryBreadthGateway : DiscoveryBreadthGateway {
+    override var favoritesRevision = 0L
+        private set
     val browseCalls = CopyOnWriteArrayList<BrowseRequest>()
     val favoriteCalls = CopyOnWriteArrayList<FavoriteCall>()
     val addFavoriteCalls = CopyOnWriteArrayList<String>()
@@ -153,11 +155,13 @@ internal class FakeDiscoveryBreadthGateway : DiscoveryBreadthGateway {
     override suspend fun addFavorite(itemId: String) {
         addFavoriteCalls += itemId
         addFavoriteHandler(itemId)
+        favoritesRevision++
     }
 
     override suspend fun removeFavorite(itemId: String) {
         removeFavoriteCalls += itemId
         removeFavoriteHandler(itemId)
+        favoritesRevision++
     }
 
     override suspend fun browseFavorites(request: BrowseRequest): PaginatedMediaItems {

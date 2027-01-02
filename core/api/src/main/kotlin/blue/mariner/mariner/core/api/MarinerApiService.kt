@@ -1,11 +1,13 @@
 package blue.mariner.mariner.core.api
 
+import kotlinx.serialization.json.JsonElement
 import okhttp3.RequestBody
 import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.Headers
 import retrofit2.http.PATCH
 import retrofit2.http.POST
@@ -18,6 +20,23 @@ import retrofit2.http.Streaming
 internal interface MarinerApiService {
     @POST(MarinerApiPaths.LOGIN)
     suspend fun login(@Body request: LoginRequest): Response<AuthResponse>
+
+    @POST(MarinerApiPaths.DEVICE_START)
+    suspend fun startDeviceSignIn(): Response<DeviceStartResponse>
+
+    @POST(MarinerApiPaths.DEVICE_POLL)
+    suspend fun pollDeviceSignIn(@Body request: DevicePoll): Response<ResponseBody>
+
+    @POST(MarinerApiPaths.DEVICE_APPROVE)
+    suspend fun decideDevice(@Body decision: DeviceDecision): Response<ResponseBody>
+
+    @DELETE(MarinerApiPaths.ME_SESSIONS)
+    suspend fun logoutEverywhere(
+        @Header("X-Mariner-Expected-User") expectedUserId: String
+    ): Response<ResponseBody>
+
+    @GET(MarinerApiPaths.PREVIOUS_EPISODE)
+    suspend fun previousEpisode(@Path("id", encoded = true) id: String): Response<ItemDetail>
 
     @GET(MarinerApiPaths.ME)
     suspend fun me(): Response<User>
@@ -44,7 +63,8 @@ internal interface MarinerApiService {
     suspend fun seasonItems(
         @Path("id", encoded = true) id: String,
         @Query("offset") offset: Int?,
-        @Query("limit") limit: Int?
+        @Query("limit") limit: Int?,
+        @Query("presentable_only") presentableOnly: Boolean?
     ): Response<PaginatedMediaItems>
 
     @GET(MarinerApiPaths.SEARCH)
@@ -71,6 +91,9 @@ internal interface MarinerApiService {
         @Body request: PlaybackUpdateRequest
     ): Response<PlaybackStateResponse>
 
+    @POST(MarinerApiPaths.PLAYBACK_SNAPSHOTS)
+    suspend fun playbackSnapshots(@Body request: PlaybackSnapshotsRequest): Response<JsonElement>
+
     @POST(MarinerApiPaths.PLAYBACK_SYNC)
     suspend fun launchPlaybackSync(
         @Path("id", encoded = true) id: String,
@@ -93,7 +116,8 @@ internal interface MarinerApiService {
         @Query("client_session_id") clientSessionId: String?,
         @Query("subtitle_track_id") subtitleTrackId: String?,
         @Query("hdr") hdr: Boolean?,
-        @Query("playback_sync") playbackSync: Boolean?
+        @Query("playback_sync") playbackSync: Boolean?,
+        @Query("audio_index") audioIndex: Long?
     ): Response<HlsSessionResponse>
 
     @DELETE(MarinerApiPaths.HLS_SESSION)
@@ -103,7 +127,10 @@ internal interface MarinerApiService {
     ): Response<ResponseBody>
 
     @GET(MarinerApiPaths.DOWNLOADS)
-    suspend fun downloads(): Response<List<DownloadResponse>>
+    suspend fun downloads(
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<JsonElement>
 
     @GET(MarinerApiPaths.DOWNLOAD_OPTIONS)
     suspend fun downloadOptions(
@@ -360,13 +387,22 @@ internal interface MarinerApiService {
     suspend fun revokeOwnDevice(@Path("id", encoded = true) id: String): Response<ResponseBody>
 
     @GET(MarinerApiPaths.ME_SESSIONS)
-    suspend fun ownSessions(): Response<List<SessionResponse>>
+    suspend fun ownSessions(
+        @Query("offset") offset: Long?,
+        @Query("limit") limit: Long?
+    ): Response<JsonElement>
 
     @DELETE(MarinerApiPaths.ME_SESSION)
     suspend fun revokeOwnSession(@Path("id", encoded = true) id: String): Response<ResponseBody>
 
     @GET(MarinerApiPaths.ME_STATS)
     suspend fun ownStats(): Response<UserStatsResponse>
+
+    @GET(MarinerApiPaths.ACTIVITY_FEED)
+    suspend fun activityFeed(
+        @Query("page") page: Long,
+        @Query("per_page") perPage: Int
+    ): Response<ActivityFeedResponse>
 
     @Headers("Accept: application/javascript")
     @GET(MarinerApiPaths.LOCALE_BOOT)

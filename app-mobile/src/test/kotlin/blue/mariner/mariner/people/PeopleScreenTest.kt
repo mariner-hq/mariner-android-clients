@@ -158,8 +158,9 @@ class PeopleScreenTest {
         val footer = more.fetchSemanticsNode().boundsInRoot
         assertTrue(footer.top >= sam.bottom)
         assertTrue(footer.left <= jane.left && footer.right >= sam.right)
-        more.performClick()
         assertEquals(1, pages)
+        more.performClick()
+        assertEquals(2, pages)
     }
 
     @Test

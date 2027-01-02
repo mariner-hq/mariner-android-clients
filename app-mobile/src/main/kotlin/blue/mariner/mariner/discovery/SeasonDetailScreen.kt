@@ -125,6 +125,24 @@ private fun SeasonDetailLoaded(
         val density = LocalDensity.current
         val fontScale = density.fontScale
         val listState = rememberLazyListState()
+        ListingPagination(
+            enabled = content.hasMore &&
+                !content.isRefreshing &&
+                content.refreshError == null &&
+                !content.isLoadingMore &&
+                !content.isLoadingEpisodes &&
+                content.episodesError == null &&
+                content.loadMoreError == null,
+            boundary = content.nextOffset.toLong(),
+            onLoadMore = onLoadMore,
+            footerAnchor = {
+                listState.firstVisibleItemIndex.takeIf {
+                    listState.layoutInfo.visibleItemsInfo.any { item ->
+                        item.key == "season-detail-episodes-footer"
+                    }
+                }
+            }
+        )
         val scrolled = rememberDetailScrolledState(listState)
         val bottomInset = with(density) {
             WindowInsets.safeDrawing.getBottom(this).toDp()
@@ -155,6 +173,17 @@ private fun SeasonDetailLoaded(
             item(key = "season-detail-episodes-header") {
                 DetailSectionContainer(viewportWidth = viewportWidth) {
                     DetailSectionTitle(title = stringResource(R.string.detail_episodes))
+                }
+            }
+            content.refreshError?.let { message ->
+                item(key = "season-detail-refresh-error") {
+                    DetailSectionContainer(viewportWidth = viewportWidth) {
+                        MarinerInlineError(
+                            message = message,
+                            retryText = stringResource(R.string.common_tryAgain),
+                            onRetry = onRetryEpisodes
+                        )
+                    }
                 }
             }
             when {
@@ -217,6 +246,7 @@ private fun SeasonDetailLoaded(
                         DetailSectionContainer(viewportWidth = viewportWidth) {
                             ListingFooter(
                                 hasMore = content.hasMore,
+                                isRefreshing = content.isRefreshing || content.refreshError != null,
                                 isLoadingMore = content.isLoadingMore,
                                 loadMoreError = content.loadMoreError,
                                 endLabel = stringResource(R.string.detail_endOfEpisodes),

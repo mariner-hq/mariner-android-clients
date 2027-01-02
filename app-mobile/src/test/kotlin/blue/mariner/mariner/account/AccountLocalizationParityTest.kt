@@ -128,7 +128,22 @@ class AccountLocalizationParityTest {
             "signOutSectionTitle",
             "signOutTitle",
             "signOutMessage",
-            "signOutConfirm"
+            "signOutConfirm",
+            "accessTitle",
+            "accessPending",
+            "accessUnsupported",
+            "accessChanged",
+            "tvConnect",
+            "tvCode",
+            "tvReview",
+            "tvWarning",
+            "tvApprove",
+            "tvReject",
+            "tvApproved",
+            "tvRejected",
+            "tvInvalid",
+            "signOutEverywhere",
+            "signOutEverywhereMessage"
         )
     }
 }

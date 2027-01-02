@@ -18,6 +18,40 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class OfflinePlaybackSyncTest {
     @Test
+    fun `manual watched without duration retires queued progress on discovery`() =
+        connectedGatewayTest { server, session, key ->
+            seedReadyCopy(key, "item", "d", byteArrayOf(1))
+            gateway.saveLocalResume(session, "item", 40.0, 100.0, false)
+            server.enqueue(snapshot(5, completed = true, duration = 0))
+            assertFalse(sync(key))
+            assertEquals("GET", server.awaitRequest().method)
+            assertEquals(1, server.requestCount)
+            assertTrue(repository.playbackOutbox.pending(key.serverKey, key.accountId).isEmpty())
+        }
+
+    @Test
+    fun `only valid manual watched conflict retires frozen progress without duration`() =
+        connectedGatewayTest { server, session, key ->
+            seedReadyCopy(key, "item", "d", byteArrayOf(1))
+            gateway.saveLocalResume(session, "item", 40.0, 100.0, false)
+            server.enqueue(snapshot(0))
+            for (invalid in listOf(
+                snapshot(1, "conflict", duration = 0, position = 0),
+                snapshot(1, "conflict", completed = true, duration = 0, position = 1),
+                snapshot(1, "conflict", completed = true, duration = -1, position = 0),
+                snapshot(1, "applied", completed = true, duration = 0),
+                snapshot(1, "duplicate", completed = true, duration = 0)
+            )) {
+                server.enqueue(invalid)
+                assertTrue(sync(key))
+            }
+            server.enqueue(snapshot(1, "conflict", completed = true, duration = 0))
+            assertFalse(sync(key))
+            assertTrue(repository.playbackOutbox.pending(key.serverKey, key.accountId).isEmpty())
+            assertFalse(requireNotNull(gateway.localResume(session, "item")).completed)
+        }
+
+    @Test
     fun `blocked forty percent then finish survives cancellation and duplicate retry`() =
         connectedGatewayTest { server, session, key ->
             seedReadyCopy(key, "item", "d", byteArrayOf(1))
@@ -162,13 +196,15 @@ class OfflinePlaybackSyncTest {
         revision: Int,
         outcome: String = "current",
         completed: Boolean = false,
-        item: String = "item"
+        item: String = "item",
+        duration: Int = 100,
+        position: Int = if (completed) duration else 40
     ): MockResponse {
         val state = if (revision == 0) {
             "null"
         } else {
-            """{"media_item_id":"$item","position_seconds":${if (completed) 100 else 40},
-               "duration_seconds":100,"completed":$completed,"updated_at":12}"""
+            """{"media_item_id":"$item","position_seconds":$position,
+               "duration_seconds":$duration,"completed":$completed,"updated_at":12}"""
         }
         return offlineJsonResponse(
             200,

@@ -42,6 +42,9 @@ import blue.mariner.mariner.navigation.PrimaryDestination
 import blue.mariner.mariner.navigation.productionDarkTheme
 import blue.mariner.mariner.navigation.productionLightTheme
 import blue.mariner.mariner.navigation.tooltipBounds
+import blue.mariner.mariner.visual.assertRegionPopulated
+import blue.mariner.mariner.visual.captureContent
+import java.io.File
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -119,7 +122,12 @@ class HomePreviewTest {
         val profile = composeRule.onNodeWithText(context.getString(R.string.account_profile))
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         assertEquals(profile.left, heading.left, 1f)
-        composeRule.capturePreview("account_tablet_landscape.png", minDistinctColors = 6)
+        val image = composeRule.captureContent(
+            File("build/outputs/home-previews/account_tablet_landscape.png"),
+            minDistinctColors = 6
+        )
+        assertRegionPopulated(image, heading, "Account heading")
+        assertRegionPopulated(image, profile, "Profile heading")
     }
 
     @Test

@@ -2,6 +2,7 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.PlaybackAudioSelection
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPlan
@@ -30,6 +31,8 @@ internal class PlaybackAttemptResolver(
     private val capabilities: PlaybackCapabilities,
     private val progressSync: PlaybackProgressSync
 ) {
+    val audio = PlaybackAudioSelection()
+
     suspend fun resolve(
         itemId: String,
         fixedStartMs: Long?,
@@ -49,7 +52,7 @@ internal class PlaybackAttemptResolver(
     ): ResolvedPlayback? {
         val info = gateway.technicalInfo(itemId)
         if (!isCurrent()) return null
-        val mappedProbe = info.toPlaybackProbeSummary()
+        val mappedProbe = audio.probe(info)
         val online = progressSync.online ?: throw MarinerError.Unauthorized()
         val savedState = online.prepare(loadResume = fixedStartMs == null)
         if (!isCurrent()) return null
@@ -65,7 +68,7 @@ internal class PlaybackAttemptResolver(
         )
         return ResolvedPlayback(
             probe = mappedProbe,
-            plan = PlaybackPlanner.plan(mappedProbe, capabilities),
+            plan = audio.manualPlan ?: PlaybackPlanner.plan(mappedProbe, capabilities),
             resumeMs = resume.startMs,
             knownDurationMs = ((durationSeconds ?: 0.0) * 1000.0).toLong().coerceAtLeast(0L),
             playWhenReady = true,

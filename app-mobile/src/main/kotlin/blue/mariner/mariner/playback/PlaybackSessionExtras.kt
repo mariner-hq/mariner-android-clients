@@ -2,6 +2,24 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackPhase
 
+internal fun PlaybackSessionController.extrasSnapshot(
+    itemId: String,
+    positionMs: Long,
+    overlayVisible: Boolean
+): PlaybackExtrasUi {
+    if (localPlayback || itemId.isBlank()) return PlaybackExtrasUi()
+    val (playerPositionSeconds, contentOffsetSeconds) = timeline.subtitleTimelineSeconds(positionMs)
+    return extras.snapshot(
+        itemId = itemId,
+        mode = timeline.mode,
+        positionMs = positionMs,
+        playerPositionSeconds = playerPositionSeconds,
+        contentOffsetSeconds = contentOffsetSeconds,
+        overlayVisible = overlayVisible,
+        pendingSubtitleSelection = subtitleRenderer.pendingChange
+    )
+}
+
 internal fun PlaybackSessionController.reloadSubtitles() {
     if (closed || localPlayback) return
     val itemId = currentItemId ?: return

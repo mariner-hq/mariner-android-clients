@@ -34,5 +34,6 @@ enum class PlaybackReason {
 data class PlaybackPlan(
     val mode: PlaybackMode,
     val reason: PlaybackReason,
-    val requestHdr: Boolean = false
+    val requestHdr: Boolean = false,
+    val audioIndex: Long? = null
 )

@@ -27,7 +27,7 @@ internal fun PlaybackSessionController.observeAudioLanguage() {
 
 internal fun PlaybackSessionController.onSubtitleTracksChanged(change: SubtitleTrackChange) {
     val account = observedAccount ?: return
-    if (closed || localPlayback || currentItemId != change.itemId) return
+    if (closed || localPlayback || music || currentItemId != change.itemId) return
     if (account.serverUrl != change.serverUrl || account.userId != change.userId) return
     launchSubtitleDiscovery(change.itemId, isCurrent = { isCurrentAccount(account) }, force = true)
 }
@@ -71,7 +71,7 @@ internal fun PlaybackSessionController.reapplySubtitlePreferences() {
 }
 
 private fun PlaybackSessionController.canChangeSubtitles(): Boolean =
-    !closed && !localPlayback && isLoadingOrReadyPhase()
+    !closed && !localPlayback && !music && isLoadingOrReadyPhase()
 
 internal fun PlaybackSessionController.applyPendingSubtitleSelection() {
     val itemId = currentItemId ?: return

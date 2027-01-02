@@ -28,6 +28,17 @@ sealed interface MarinerEndpoint {
         override val path: String = MarinerApiPaths.LOGIN
     }
 
+    data object PreviousEpisode : MarinerEndpoint {
+        override val method = "GET"
+        override val path = MarinerApiPaths.PREVIOUS_EPISODE
+        override val pathTemplate = "/$path"
+
+        override fun concretePath(vararg parameters: String): String = path.replace(
+            "{id}",
+            MarinerPathSegment.encode(singleParameter(parameters, "PreviousEpisode"))
+        )
+    }
+
     data object Me : MarinerEndpoint {
         override val method: String = "GET"
         override val pathTemplate: String = "/api/v1/auth/me"
@@ -428,6 +439,11 @@ internal fun singleParameter(parameters: Array<out String>, endpoint: String): S
 object MarinerEndpointCatalog {
     val all: List<MarinerEndpoint> = listOf(
         MarinerEndpoint.Login,
+        DeviceAuthEndpoint.Start,
+        DeviceAuthEndpoint.Poll,
+        DeviceAuthEndpoint.Decision,
+        DeviceAuthEndpoint.LogoutEverywhere,
+        MarinerEndpoint.PreviousEpisode,
         MarinerEndpoint.Me,
         MarinerEndpoint.Logout,
         MarinerEndpoint.Home,
@@ -441,6 +457,7 @@ object MarinerEndpointCatalog {
         MarinerEndpoint.PlaybackState,
         MarinerEndpoint.UpdatePlaybackState,
         PlaybackSyncEndpoint.Snapshot,
+        PlaybackSnapshotsEndpoint,
         PlaybackSyncEndpoint.Launch,
         PlaybackSyncEndpoint.Update,
         MarinerEndpoint.Stream,

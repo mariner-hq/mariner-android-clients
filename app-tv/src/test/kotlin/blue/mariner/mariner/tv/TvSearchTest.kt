@@ -6,6 +6,7 @@ import android.view.inputmethod.EditorInfo
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -425,6 +426,47 @@ class TvSearchScreenTest {
     }
 
     @Test
+    fun `Back restores query and appended shelf at the same position without another page`() {
+        val titles = List(12) { TvEntryUi("$it", TvEntryKind.Item, "Film $it") }
+        var result by mutableStateOf(
+            TvSearchResultState.Success(
+                query = "Harbor",
+                items = titles.take(6),
+                nextOffset = 6,
+                hasMore = true
+            )
+        )
+        var showing by mutableStateOf(true)
+        var calls = 0
+        composeRule.setContent {
+            MarinerTheme {
+                val holder = rememberSaveableStateHolder()
+                if (showing) {
+                    holder.SaveableStateProvider("search") {
+                        SearchScreenFixture(
+                            state = TvSearchUiState(query = result.query, result = result),
+                            onLoadMore = {
+                                calls++
+                                result = result.copy(items = titles, nextOffset = 12)
+                            },
+                            onOpenItem = { showing = false }
+                        )
+                    }
+                }
+            }
+        }
+        repeat(8) { composeRule.pressFocused(Key.DirectionRight) }
+        val selected = composeRule.onNodeWithText("Film 8")
+        val bounds = selected.assertIsFocused().getUnclippedBoundsInRoot()
+        composeRule.pressFocused(Key.DirectionCenter)
+        selected.assertDoesNotExist()
+        composeRule.runOnIdle { showing = true }
+        composeRule.onAllNodes(hasSetTextAction())[0].assertTextContains("Harbor")
+        assertEquals(bounds, selected.assertIsFocused().getUnclippedBoundsInRoot())
+        assertEquals(1, calls)
+    }
+
+    @Test
     fun `remote traverses lazy titles and read only people and retains deep focus during paging`() {
         var result by mutableStateOf(
             TvSearchResultState.Success(
@@ -456,12 +498,15 @@ class TvSearchScreenTest {
         repeat(19) { press("Film $it", Key.DirectionRight) }
         press("Film 19", Key.DirectionCenter)
         assertEquals(listOf("19"), opened)
-        composeRule.onNodeWithText(context.getString(R.string.tvCommon_loadMore))
-            .performScrollTo().performClick()
+        assertTrue(result.isLoadingMore)
         composeRule.onNodeWithText("Film 19").assertIsFocused()
         press("Film 19", Key.DirectionDown)
         composeRule.onNodeWithText("Person 2").assertHasNoClickAction()
         for (index in 2 until 11) press("Person $index", Key.DirectionRight)
+        composeRule.onNodeWithText("Person 11").assertIsFocused().assertIsDisplayed()
+        composeRule.runOnIdle {
+            result = result.copy(isLoadingMore = false, loadMoreError = "Retry")
+        }
         composeRule.onNodeWithText("Person 11").assertIsFocused().assertIsDisplayed()
     }
 

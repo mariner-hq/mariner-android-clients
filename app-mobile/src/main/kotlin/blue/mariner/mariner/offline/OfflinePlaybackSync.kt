@@ -9,7 +9,9 @@ import blue.mariner.mariner.core.offline.OfflineDownloadRepository
 import blue.mariner.mariner.core.offline.OfflinePlaybackProgress
 import blue.mariner.mariner.core.offline.OfflinePlaybackWriter
 import blue.mariner.mariner.core.offline.OfflineProgressResult
+import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.core.session.SessionSignOutFence
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
 import javax.inject.Inject
 import kotlinx.coroutines.currentCoroutineContext
@@ -19,7 +21,8 @@ import kotlinx.coroutines.ensureActive
 class OfflinePlaybackSync @Inject constructor(
     private val sessions: SessionGateway,
     private val repository: OfflineDownloadRepository,
-    private val lifecycle: SessionLifecycleCoordinator
+    private val lifecycle: SessionLifecycleCoordinator,
+    private val invalidations: ViewerInvalidationBus = ViewerInvalidationBus()
 ) {
     private val outbox = repository.playbackOutbox
 
@@ -132,6 +135,9 @@ class OfflinePlaybackSync @Inject constructor(
                     ::ownsSession
                 )
                 if (!acknowledged || result == OfflineProgressResult.CONFLICT) return
+                if (result != OfflineProgressResult.BELOW_FLOOR && active()) {
+                    invalidations.signal(setOf(ViewerInvalidationTarget.Home))
+                }
                 sample = outbox.freeze(writer)
             }
         }
@@ -141,12 +147,18 @@ class OfflinePlaybackSync @Inject constructor(
         if (viewerId != writer.accountId) throw MarinerError.Unauthorized()
         if (version != 1 || launchId != null || !transportReadOnly || revision < 0) invalid()
         state?.let {
+            // Manual watched can have no known duration. An acknowledgement of
+            // our own timed progress, however, must still have a duration.
+            val manualWatched = (outcome == "current" || outcome == "conflict") &&
+                it.completed &&
+                it.positionSeconds == 0.0 &&
+                it.durationSeconds == 0.0
             if (revision == 0L ||
                 it.mediaItemId != writer.itemId ||
                 !it.positionSeconds.isFinite() ||
                 it.positionSeconds < 0 ||
                 !it.durationSeconds.isFinite() ||
-                it.durationSeconds <= 0
+                (it.durationSeconds <= 0 && !manualWatched)
             ) {
                 invalid()
             }

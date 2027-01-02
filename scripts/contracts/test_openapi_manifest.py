@@ -416,6 +416,20 @@ data class BrowsePage(val total: Long)
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
+    def test_device_pairing_requires_private_code_and_confirmed_account(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        for name, field in (
+            ("DeviceStartResponse", "device_code"),
+            ("DevicePoll", "device_code"),
+            ("DeviceDecision", "expected_user_id"),
+            ("DeviceDecision", "approve"),
+        ):
+            with self.subTest(schema=name, field=field):
+                spec = copy.deepcopy(contract.pinned_spec(pinned))
+                spec["components"]["schemas"][name]["required"].remove(field)
+                with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+                    contract.build_manifest(spec)
+
     def test_playback_and_streaming_contract_rejects_wire_drift(self):
         pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
         spec = contract.pinned_spec(pinned)
@@ -470,6 +484,15 @@ data class BrowsePage(val total: Long)
         required_drift["components"]["schemas"]["DownloadResponse"]["required"].remove("status")
         with self.assertRaisesRegex(ValueError, "cannot decode missing"):
             contract.build_manifest(required_drift)
+
+    def test_personal_pages_require_continuation_metadata(self):
+        pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))
+        for name in ("PageResponse_DownloadResponse", "PageResponse_SessionResponse"):
+            with self.subTest(schema=name):
+                spec = copy.deepcopy(contract.pinned_spec(pinned))
+                spec["components"]["schemas"][name]["required"].remove("has_more")
+                with self.assertRaisesRegex(ValueError, "cannot decode missing"):
+                    contract.build_manifest(spec)
 
     def test_player_extras_contract_rejects_wire_drift(self):
         pinned = json.loads(contract.MANIFEST_PATH.read_text(encoding="utf-8"))

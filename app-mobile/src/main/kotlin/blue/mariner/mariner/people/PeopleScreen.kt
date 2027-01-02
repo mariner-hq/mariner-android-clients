@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -38,6 +39,8 @@ import blue.mariner.mariner.core.design.MarinerTopBar
 import blue.mariner.mariner.discovery.DirectoryGrid
 import blue.mariner.mariner.discovery.ListingFooter
 import blue.mariner.mariner.discovery.ListingLoading
+import blue.mariner.mariner.discovery.ListingPagination
+import blue.mariner.mariner.discovery.footerAnchor
 
 @Composable
 fun PeopleRoute(
@@ -217,7 +220,18 @@ private fun PeopleLoaded(
         }
         return
     }
-    DirectoryGrid(modifier) {
+    val grid = rememberLazyGridState()
+    ListingPagination(
+        enabled = loaded.hasMore &&
+            !loaded.isLoadingMore &&
+            !loaded.isRefreshing &&
+            loaded.loadMoreError == null &&
+            loaded.refreshError == null,
+        boundary = loaded.nextOffset.toLong(),
+        onLoadMore = onLoadMore,
+        footerAnchor = grid::footerAnchor
+    )
+    DirectoryGrid(modifier, grid) {
         item(key = "people-controls", span = { GridItemSpan(maxLineSpan) }) {
             PeopleFilterControls(
                 controls = controls,
@@ -296,6 +310,7 @@ private fun PeopleLoaded(
             ListingFooter(
                 hasMore = loaded.hasMore,
                 isLoadingMore = loaded.isLoadingMore,
+                isRefreshing = loaded.isRefreshing,
                 loadMoreError = loaded.loadMoreError,
                 endLabel = stringResource(R.string.people_endOfList),
                 onLoadMore = onLoadMore

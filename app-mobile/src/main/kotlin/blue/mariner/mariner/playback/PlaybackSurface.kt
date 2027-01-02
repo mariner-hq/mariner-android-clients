@@ -83,6 +83,8 @@ private class VideoBoundsListener {
     @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
     private fun videoBounds(view: View): Rect? {
         val playerView = view as? PlayerView ?: return null
+        val size = playerView.player?.videoSize ?: return null
+        if (size.width <= 0 || size.height <= 0) return null
         val video = playerView.videoSurfaceView ?: return null
         if (!video.isShown || video.width <= 0 || video.height <= 0) return null
         val videoLocation = IntArray(2)

@@ -40,6 +40,7 @@ import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerMessage
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.core.playback.MusicQueue
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 
 @Composable
@@ -58,7 +59,8 @@ internal fun BrowseLoaded(
     onLayoutChange: (DiscoveryLayout) -> Unit,
     onRemoveFilterChip: (String) -> Unit,
     onClearFilters: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onPlayMusic: ((MusicQueue) -> Unit)? = null
 ) {
     val loadingDescription = stringResource(R.string.browse_loadingAccessibility)
     val normalizedType = state.libraryType.trim().lowercase()
@@ -70,6 +72,13 @@ internal fun BrowseLoaded(
     val aspectRatio = BrowseLayoutMetrics.posterAspectRatio(state.libraryType)
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
+    ListingPagination(content.canAutoAppend, content.nextOffset, onLoadMore) {
+        if (state.query.layout == DiscoveryLayout.List) {
+            listState.footerAnchor()
+        } else {
+            gridState.footerAnchor()
+        }
+    }
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val fontScale = LocalDensity.current.fontScale
         val horizontalPadding = BrowseLayoutMetrics.horizontalPadding(maxWidth)
@@ -134,6 +143,11 @@ internal fun BrowseLoaded(
                         contentPadding = contentPadding,
                         verticalArrangement = Arrangement.spacedBy(MarinerSpacing.md)
                     ) {
+                        if (onPlayMusic != null && content.musicTracks.isNotEmpty()) {
+                            item(key = "music-queue") {
+                                BrowseMusicQueue(content.musicTracks, onPlayMusic)
+                            }
+                        }
                         if (content.entries.isEmpty()) {
                             item(key = "browse-empty") {
                                 BrowseEmptyContent(
@@ -155,6 +169,8 @@ internal fun BrowseLoaded(
                                     onClick = { openEntry(entry, onOpenItem, onOpenShow) }
                                 )
                             }
+                        }
+                        if (content.entries.isNotEmpty() || content.hasMore) {
                             item(key = "browse-footer") {
                                 BrowseFooter(content = content, onLoadMore = onLoadMore)
                             }
@@ -173,6 +189,11 @@ internal fun BrowseLoaded(
                         ),
                         horizontalArrangement = Arrangement.spacedBy(gap)
                     ) {
+                        if (onPlayMusic != null && content.musicTracks.isNotEmpty()) {
+                            item(key = "music-queue", span = { GridItemSpan(maxLineSpan) }) {
+                                BrowseMusicQueue(content.musicTracks, onPlayMusic)
+                            }
+                        }
                         if (content.entries.isEmpty()) {
                             item(key = "browse-empty", span = { GridItemSpan(maxLineSpan) }) {
                                 BrowseEmptyContent(
@@ -202,6 +223,8 @@ internal fun BrowseLoaded(
                                     )
                                 }
                             }
+                        }
+                        if (content.entries.isNotEmpty() || content.hasMore) {
                             item(
                                 key = "browse-footer",
                                 span = { GridItemSpan(maxLineSpan) }
@@ -335,7 +358,7 @@ private fun BrowseFooter(content: BrowseState.Loaded, onLoadMore: () -> Unit) {
                 modifier = Modifier
                     .heightIn(min = MarinerSpacing.minTouchTarget)
                     .testTag("browse-load-more"),
-                enabled = !content.isLoadingMore,
+                enabled = !content.isLoadingMore && !content.isRefreshing,
                 colors = ButtonDefaults.textButtonColors(
                     contentColor = MarinerPalette.PortLight,
                     disabledContentColor = MarinerPalette.TextMuted

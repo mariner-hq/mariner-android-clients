@@ -46,6 +46,7 @@ class FavoritesViewModel @Inject constructor(
     context = context
 ) {
     private var queryRevision = 0L
+    private var favoritesRevision = 0L
     private val pager = BrowsePager(
         requests = requests,
         state = { mutableState.value.state },
@@ -64,20 +65,34 @@ class FavoritesViewModel @Inject constructor(
         )
     }
 
+    override fun onSessionChanged() {
+        pager.reset()
+        queryRevision++
+    }
+
     private fun resetListing() {
         queryRevision++
-        pager.cancel()
+        pager.reset()
         mutableState.value = FavoritesUiState(query = query)
     }
 
-    override fun reloadQuery() = load()
-
-    fun load() {
+    override fun reloadQuery() {
         resetListing()
+        favoritesRevision = breadthGateway.favoritesRevision
         pager.load()
     }
 
-    fun retry() = load()
+    fun load() {
+        if (mutableState.value.state == BrowseState.Loading && !pager.isLoading) {
+            reloadQuery()
+        } else {
+            val revision = breadthGateway.favoritesRevision
+            pager.resume(invalidated = revision != favoritesRevision)
+            favoritesRevision = revision
+        }
+    }
+
+    fun retry() = reloadQuery()
 
     fun refresh() {
         mutableState.update { it.copy(itemErrors = emptyMap()) }

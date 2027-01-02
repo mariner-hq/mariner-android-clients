@@ -79,6 +79,16 @@ class MarinerApiClient(
     internal override val service: MarinerApiService =
         retrofit.create(MarinerApiService::class.java)
 
+    private val deviceAuth by lazy { DeviceAuthClient(retrofit, okHttpClient, scopedClient) }
+
+    suspend fun startDeviceSignIn(): DeviceChallenge = deviceAuth.startDeviceSignIn()
+
+    suspend fun decideDevice(userCode: String, expectedUserId: String, approve: Boolean) =
+        deviceAuth.decideDevice(userCode, expectedUserId, approve)
+
+    suspend fun logoutEverywhere(expectedUserId: String) =
+        deviceAuth.logoutEverywhere(expectedUserId)
+
     internal override val sseTransport: SseStreamTransport =
         SseStreamTransport(base, scopedClient)
 
@@ -421,9 +431,14 @@ class MarinerApiClient(
     }
 
     /** `GET /api/v1/me/sessions` -- caller's sessions, newest first (200). */
-    suspend fun ownSessions(): List<SessionResponse> = requireBody(
-        execute(UnauthorizedContext.Session) { service.ownSessions() }
-    )
+    suspend fun ownSessions(): List<SessionResponse> = personalList(
+        SessionPage.serializer(),
+        SessionResponse.serializer(),
+        SessionResponse::id,
+        SessionResponse::userId
+    ) { offset, limit ->
+        execute(UnauthorizedContext.Session) { service.ownSessions(offset, limit) }
+    }
 
     /** `DELETE /api/v1/me/sessions/{id}` -- revokes one own session (204). */
     suspend fun revokeOwnSession(id: String) {
@@ -437,6 +452,20 @@ class MarinerApiClient(
     suspend fun ownStats(): UserStatsResponse = requireBody(
         execute(UnauthorizedContext.Session) { service.ownStats() }
     )
+
+    /** Newest first. The server scopes both items and total to the authenticated viewer. */
+    suspend fun activityFeed(page: Long, perPage: Int = 20): ActivityFeedResponse {
+        require(page >= 0 && perPage in 1..100)
+        return requireBody(
+            execute(UnauthorizedContext.Session) { service.activityFeed(page, perPage) }
+        )
+    }
+
+    suspend fun playbackSnapshots(itemIds: List<String>): PlaybackSnapshotsResponse {
+        val request = PlaybackSnapshotsRequest(itemIds.toList())
+        val response = execute(UnauthorizedContext.Session) { service.playbackSnapshots(request) }
+        return decodeSnapshots(requireBody(response))
+    }
 
     companion object {
         /** Hard byte cap for `previewSubtitle` response bodies (2 MiB). */

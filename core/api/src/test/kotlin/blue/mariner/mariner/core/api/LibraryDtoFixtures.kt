@@ -93,7 +93,13 @@ internal val libraryDtoFixtures = listOf(
         assertEquals("science_fiction", decoded.key)
         assertEquals("Science Fiction", decoded.name)
     },
+    DtoFixture("WatchedDetailResponse", WatchedDetailResponse.serializer()) { decoded ->
+        assertTrue(decoded.eligible)
+        assertEquals(4L, decoded.snapshot?.revision)
+        assertNull(decoded.snapshot?.launchId)
+    },
     DtoFixture("ItemDetail", ItemDetail.serializer()) { decoded ->
+        assertEquals(WatchedDetailResponse(false, null), decoded.watched)
         assertEquals("item-1", decoded.id)
         assertEquals("library-1", decoded.libraryId)
         assertEquals("Sample Movie", decoded.title)

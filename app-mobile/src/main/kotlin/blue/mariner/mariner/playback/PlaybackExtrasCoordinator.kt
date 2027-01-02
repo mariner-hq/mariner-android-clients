@@ -1,5 +1,6 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.playback.EpisodeNavigation
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPreferences
 import blue.mariner.mariner.error.MarinerErrorMessages
@@ -8,6 +9,7 @@ import kotlinx.coroutines.CoroutineScope
 /** Aggregates subtitle, marker, trickplay and next-up sessions for one player controller. */
 internal class PlaybackExtrasCoordinator(
     gateway: PlaybackGateway,
+    episodes: () -> EpisodeNavigation?,
     imageLoader: TrickplayImageLoader,
     errorMessages: MarinerErrorMessages,
     timing: PlaybackTiming,
@@ -43,6 +45,7 @@ internal class PlaybackExtrasCoordinator(
         onUnauthorized = onUnauthorized
     )
     private val nextUp = PlaybackNextUpSession(
+        episodes = episodes,
         gateway = gateway,
         scope = scope,
         timing = timing,

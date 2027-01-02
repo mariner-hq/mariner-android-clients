@@ -35,6 +35,7 @@ class SearchViewModel @Inject constructor(
     val uiState: StateFlow<SearchUiState> = mutableState.asStateFlow()
 
     private var resultSequence: Long = 0L
+    private val window = ListingWindow(SearchResultState.Success::hasMore)
     private var pendingQuery: String? = null
     private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway) {
         pendingQuery = null
@@ -88,6 +89,8 @@ class SearchViewModel @Inject constructor(
 
     fun retry() {
         val current = mutableState.value
+        val retained = current.result as? SearchResultState.Success
+        if (retained?.refreshError != null) return refresh(retained)
         val query = when (val result = current.result) {
             is SearchResultState.Error -> result.query
             else -> current.query.trim()
@@ -113,11 +116,12 @@ class SearchViewModel @Inject constructor(
         if (scope == SearchScope.People ||
             !result.hasMore ||
             result.isLoadingMore ||
+            result.isRefreshing ||
+            result.refreshError != null ||
             result.query.isBlank()
         ) {
             return
         }
-        val requestedOffset = result.nextOffset
         requests.launch { isCurrent ->
             if (mutableState.value.result !== result) return@launch
             mutableState.value = current.copy(
@@ -125,40 +129,16 @@ class SearchViewModel @Inject constructor(
             )
             if (!isCurrent()) return@launch
             try {
-                val response = discoveryGateway.search(
-                    query = result.query,
-                    type = scope.serverType,
-                    offset = requestedOffset,
-                    limit = PAGE_SIZE
-                )
-                if (!isCurrent()) return@launch
-                val latestState = mutableState.value
-                if (latestState.scope != scope) return@launch
-                val latest = latestState.result as? SearchResultState.Success ?: return@launch
-                if (latest.query != result.query) return@launch
-                val pageState = response.searchPage(requestedOffset)
-                val newItems = response.items
-                    .filter { isVisibleEntry(it, scope) }
-                    .mapNotNull(contentMapper::libraryEntry)
-                val newPeople = response.people.map(contentMapper::person)
+                val page = window.read(requests, result, refreshing = false) { prefix ->
+                    fetchPage(result.query, scope, prefix, result.resultId)
+                }
                 mutableState.update { state ->
                     if (!isCurrent()) return@update state
                     if (state.scope != scope) return@update state
                     val currentResult =
                         state.result as? SearchResultState.Success ?: return@update state
                     if (currentResult.query != result.query) return@update state
-                    state.copy(
-                        result = currentResult.copy(
-                            items = currentResult.items.appendDistinctEntries(newItems),
-                            people = peoplePages.append(currentResult.people, newPeople),
-                            suggestion = currentResult.suggestion ?: response.trimmedSuggestion,
-                            total = response.total,
-                            nextOffset = pageState.nextOffsetInt,
-                            hasMore = scope != SearchScope.People && pageState.hasMore,
-                            isLoadingMore = false,
-                            loadMoreError = null
-                        )
-                    )
+                    state.copy(result = page)
                 }
             } catch (error: MarinerError) {
                 if (!isCurrent()) return@launch
@@ -181,6 +161,66 @@ class SearchViewModel @Inject constructor(
                 }
             }
         }
+    }
+
+    internal fun resume() {
+        val result = mutableState.value.result as? SearchResultState.Success ?: return
+        if (window.stale && result.refreshError == null && result.loadMoreError == null) {
+            refresh(result)
+        }
+    }
+
+    private fun refresh(result: SearchResultState.Success) {
+        if (result.isRefreshing || result.isLoadingMore) return
+        val scope = mutableState.value.scope
+        requests.launch { isCurrent ->
+            if (mutableState.value.result !== result) return@launch
+            mutableState.update {
+                it.copy(result = result.copy(isRefreshing = true, refreshError = null))
+            }
+            if (!isCurrent()) return@launch
+            try {
+                val fresh = window.read(requests, null, refreshing = true) { prefix ->
+                    fetchPage(result.query, scope, prefix, result.resultId)
+                }
+                if (isCurrent()) mutableState.update { it.copy(result = fresh) }
+            } catch (error: MarinerError) {
+                if (!isCurrent()) return@launch
+                if (error is MarinerError.Unauthorized) {
+                    expire(isCurrent)
+                } else {
+                    val message = errorMessages.discoveryMessage(error)
+                    mutableState.update { it.copy(result = result.copy(refreshError = message)) }
+                }
+            }
+        }
+    }
+
+    private suspend fun fetchPage(
+        query: String,
+        scope: SearchScope,
+        previous: SearchResultState.Success?,
+        resultId: Long
+    ): SearchResultState.Success {
+        val offset = previous?.nextOffset ?: 0
+        val response = discoveryGateway.search(query, scope.serverType, offset, PAGE_SIZE)
+        requests.ensureCurrent()
+        val progress = response.searchPage(offset)
+        progress.requireOffset(offset.toLong())
+        val items = response.items
+            .filter { isVisibleEntry(it, scope) }
+            .mapNotNull(contentMapper::libraryEntry)
+        val people = response.people.map(contentMapper::person)
+        return SearchResultState.Success(
+            query = query,
+            items = previous?.items.orEmpty().appendDistinctEntries(items),
+            people = peoplePages.append(previous?.people.orEmpty(), people),
+            suggestion = previous?.suggestion ?: response.trimmedSuggestion,
+            total = response.total,
+            nextOffset = progress.nextOffsetInt,
+            hasMore = scope != SearchScope.People && progress.hasMore,
+            resultId = resultId
+        )
     }
 
     private fun startImmediateSearch(query: String, scope: SearchScope) {
@@ -210,39 +250,14 @@ class SearchViewModel @Inject constructor(
             )
             if (!isCurrent()) return@launch
             try {
-                val response = discoveryGateway.search(
-                    query = query,
-                    type = scope.serverType,
-                    offset = 0,
-                    limit = PAGE_SIZE
-                )
-                if (!isCurrent()) return@launch
-                val pageState = response.searchPage(requestedOffset = 0)
-                val items = response.items
-                    .filter { isVisibleEntry(it, scope) }
-                    .mapNotNull(contentMapper::libraryEntry)
-                    .firstDistinctEntries()
-                val people =
-                    peoplePages.append(emptyList(), response.people.map(contentMapper::person))
-                val resultId = nextResultId()
+                val page = window.read(requests, null, refreshing = false) {
+                    fetchPage(query, scope, null, nextResultId())
+                }
                 mutableState.update { state ->
                     if (!isCurrent()) return@update state
                     if (state.scope != scope || state.query.trim() != query) return@update state
                     if (state.result !is SearchResultState.Loading) return@update state
-                    state.copy(
-                        result = SearchResultState.Success(
-                            query = query,
-                            items = items,
-                            people = people,
-                            suggestion = response.trimmedSuggestion,
-                            total = response.total,
-                            nextOffset = pageState.nextOffsetInt,
-                            hasMore = scope != SearchScope.People && pageState.hasMore,
-                            isLoadingMore = false,
-                            loadMoreError = null,
-                            resultId = resultId
-                        )
-                    )
+                    state.copy(result = page)
                 }
             } catch (error: MarinerError) {
                 if (!isCurrent()) return@launch

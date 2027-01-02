@@ -187,6 +187,16 @@ class PlayerExtrasApiClientTest {
     }
 
     @Test
+    fun `unmarked movie loads empty but missing analysis status fails decoding`() = apiTest {
+        server.enqueue(jsonResponse(200, """{"markers":[],"analysis_status":"completed"}"""))
+        server.enqueue(jsonResponse(200, """{"markers":[]}"""))
+
+        assertEquals(MarkersResponse(emptyList(), "completed"), client.markers("movie"))
+        val error = runCatching { client.markers("movie") }.exceptionOrNull()
+        assertTrue(error is MarinerError.Decoding)
+    }
+
+    @Test
     fun `markers returns item markers and analysis status`() = apiTest {
         server.enqueue(jsonResponse(200, fixture("MarkersResponse")))
         server.enqueue(
@@ -290,7 +300,7 @@ class PlayerExtrasApiClientTest {
         server.enqueue(
             jsonResponse(
                 503,
-                """{"code":"service_unavailable","message":"markers are not configured"}"""
+                """{"code":"service_unavailable","message":"internal server error"}"""
             )
         )
         server.enqueue(
@@ -342,7 +352,7 @@ class PlayerExtrasApiClientTest {
         assertEquals(
             MarinerError.Server(
                 503,
-                "markers are not configured",
+                "internal server error",
                 "service_unavailable"
             ),
             runCatching { client.markers("item-1") }.exceptionOrNull()

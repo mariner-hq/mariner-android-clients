@@ -1,10 +1,13 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.api.AudioTrackResponse
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PlaybackSyncResponse
 import blue.mariner.mariner.core.playback.PlaybackEngineEvent
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.discovery.FakeSessionGateway
 import blue.mariner.mariner.discovery.awaitState
@@ -21,6 +24,113 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
+    @Test
+    fun `commentary keeps paused time and burned captions through retry`() = runTest {
+        gateway.technicalInfoHandler = {
+            sampleTechnicalInfo(
+                container = "unsupported",
+                audioTracks = listOf(
+                    AudioTrackResponse(2, language = "en"),
+                    AudioTrackResponse(17, language = "fr", title = "Director", commentary = true)
+                )
+            ).copy(preferredAudioIndex = 2L, hlsAudioSelection = true)
+        }
+        gateway.snapshot = PlaybackSyncResponse(
+            1,
+            "user-1",
+            1,
+            samplePlaybackState(positionSeconds = 30.0),
+            "current",
+            true,
+            "launch"
+        )
+        gateway.subtitlesHandler = {
+            listOf(
+                samplePlaybackSubtitleTrack(
+                    id = "pgs-1",
+                    format = "hdmv_pgs_subtitle",
+                    servable = false,
+                    burnable = true
+                )
+            )
+        }
+        val player = createPlayer()
+        player.loadReady("Arrival")
+        player.uiState.awaitState { it.extras.subtitles is PlaybackSubtitlesUi.Loaded }
+        player.selectSubtitle("pgs-1")
+        awaitCondition { engine.prepares.size == 2 }
+        engine.emit(PlaybackEngineEvent.Ready)
+        val ready = player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        val commentary = ready.nativeOptions.single { it.commentary }
+        assertEquals("Director", commentary.label)
+        assertEquals(2L, ready.nativeOptions.single { it.selected }.serverAudioIndex)
+        engine.positionMs = 4_500
+        player.togglePlayPause()
+        val start = gateway.startHlsHandler
+        gateway.startHlsHandler = { throw MarinerError.Server(422) }
+        player.switchAudio(commentary)
+        val failed = player.uiState.awaitState { it.phase is PlaybackUiPhase.Failed }
+        assertEquals(34_500L, failed.positionMs)
+        assertEquals(
+            PlaybackUiPhase.Failed(context.getString(R.string.nativePlayer_audioFailed)),
+            failed.phase
+        )
+        gateway.startHlsHandler = start
+        player.retry()
+        awaitCondition { engine.prepares.size == 3 }
+        assertFalse(engine.prepares.last().playWhenReady)
+        engine.emit(PlaybackEngineEvent.Ready)
+        val retried = player.uiState.awaitState { it.phase == PlaybackUiPhase.Ready }
+        assertTrue(retried.nativeOptions.single { it.selected }.commentary)
+        player.switchAudio(ready.nativeOptions.first())
+        player.seekTo(12_000)
+        awaitCondition { engine.prepares.size == 4 }
+        val requests = gateway.startHlsRequests.drop(2)
+        assertEquals(listOf(34.5, 34.5, 12.0), requests.map { it.startSeconds })
+        assertTrue(requests.all { it.audioIndex == 17L && it.subtitleTrackId == "pgs-1" })
+        assertEquals(listOf(true), gateway.launches)
+    }
+
+    @Test
+    fun `online player applies current thresholds and respects server completion`() = runTest {
+        val source = FakePlaybackPreferencesSource(
+            PlaybackPreferences(profile = PlaybackProfile(25, 99))
+        )
+        val initial = PlaybackSyncResponse(1, "user-1", 0, null, "current", true, "launch")
+        gateway.snapshot = initial
+        gateway.syncHandler = {
+            val position = requireNotNull(gateway.mutations.last().positionSeconds)
+            initial.copy(
+                outcome = "applied",
+                revision = gateway.mutations.size.toLong(),
+                state = samplePlaybackState(
+                    positionSeconds = position,
+                    completed = position == 80.0
+                )
+            )
+        }
+        val player = mainDispatcherRule.createPlaybackViewModel(
+            context,
+            gateway = gateway,
+            engine = engine,
+            ticker = ticker,
+            preferencesSource = source
+        )
+        player.loadReady("Arrival", durationMs = 100_000L)
+        player.seekTo(24_000L)
+        assertTrue(gateway.mutations.isEmpty())
+        player.seekTo(74_000L)
+        awaitCondition { gateway.mutations.size == 1 }
+        source.emit(PlaybackPreferences(profile = PlaybackProfile(25, 75)))
+        engine.positionMs = 75_000L
+        ticker.tick()
+        awaitCondition { gateway.mutations.size == 2 }
+        player.seekTo(80_000L)
+        awaitCondition { gateway.mutations.size == 3 }
+        player.seekTo(90_000L)
+        assertEquals(listOf(74.0, 75.0, 80.0), gateway.mutations.map { it.positionSeconds })
+    }
+
     @Test
     fun `resumed HLS ends and replays from content zero on the completion revision`() = runTest {
         resumedHls(30.0)
@@ -104,6 +214,11 @@ internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
 
     @Test
     fun `one launch spans conflict direct fallback and HLS reanchor`() = runTest {
+        gateway.technicalInfoHandler = {
+            sampleTechnicalInfo(
+                audioTracks = listOf(AudioTrackResponse(2), AudioTrackResponse(7))
+            ).copy(preferredAudioIndex = 7L, hlsAudioSelection = true)
+        }
         gateway.snapshot = PlaybackSyncResponse(
             1,
             "user-1",
@@ -127,6 +242,7 @@ internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
         player.close()
         assertEquals(listOf(true), gateway.launches)
         assertEquals(listOf(true, true, true), gateway.readOnlyRequests)
+        assertEquals(listOf(7L, 7L), gateway.startHlsRequests.map { it.audioIndex })
         assertEquals("launch", gateway.mutations.single().launchId)
         assertTrue(gateway.updateRequests.isEmpty())
         assertTrue(gateway.playbackStateRequests.isEmpty())
@@ -443,8 +559,15 @@ internal class PlaybackViewModelTest : PlaybackViewModelFixture() {
         assertEquals("client-session-1", gateway.endHlsRequests.single().clientSessionId)
         assertEquals(1, engine.releaseCount)
 
+        gateway.technicalInfoHandler = {
+            sampleTechnicalInfo(
+                container = "asf",
+                audioTracks = listOf(AudioTrackResponse(2), AudioTrackResponse(7))
+            ).copy(preferredAudioIndex = 7L, hlsAudioSelection = true)
+        }
         viewModel.retry()
         awaitCondition { engine.prepares.size == 2 }
+        assertEquals(listOf(null, 7L), gateway.startHlsRequests.map { it.audioIndex })
         val retryStart = gateway.startHlsRequests[1]
         assertEquals("client-session-2", retryStart.clientSessionId)
         engine.emit(PlaybackEngineEvent.Ready)

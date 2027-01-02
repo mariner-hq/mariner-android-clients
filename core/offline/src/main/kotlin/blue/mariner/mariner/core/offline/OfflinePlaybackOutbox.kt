@@ -59,6 +59,7 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
         positionSeconds: Double,
         durationSeconds: Double?,
         completed: Boolean,
+        completionEvaluated: Boolean = false,
         isCurrent: () -> Boolean,
         schedule: () -> Unit
     ): Boolean {
@@ -71,6 +72,7 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
             completed,
             writer,
             retainLocalOnConflict = true,
+            completionEvaluated = completionEvaluated,
             isCurrent = isCurrent
         ) ?: return false
         if (commit.needsWork && isCurrent()) schedule()
@@ -145,6 +147,7 @@ class OfflinePlaybackOutbox internal constructor(private val store: OfflinePlayb
             }
             OfflineProgressResult.APPLIED, OfflineProgressResult.DUPLICATE -> {
                 if (revision - progress.baseRevision != 1L) return@transaction false
+                if (current.queued == null) store.reconcileCompletion(progress, completed)
                 current.copy(
                     sending = null,
                     queued = current.queued.takeUnless { completed },

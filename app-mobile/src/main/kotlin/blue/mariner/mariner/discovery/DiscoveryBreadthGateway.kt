@@ -19,6 +19,9 @@ import blue.mariner.mariner.core.api.SmartPlaylistResponse
  * boundary and keep tokens and protocol errors out of the UI.
  */
 interface DiscoveryBreadthGateway {
+    /** Invalidate retained favorites after a confirmed write from another destination. */
+    val favoritesRevision: Long get() = 0L
+
     suspend fun browse(request: BrowseRequest): PaginatedLibraryEntries
 
     suspend fun favorites(offset: Long? = null, limit: Long? = null): PaginatedMediaItems

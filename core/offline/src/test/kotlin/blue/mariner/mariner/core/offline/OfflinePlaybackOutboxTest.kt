@@ -27,6 +27,19 @@ internal class OfflinePlaybackOutboxTest : OfflineRepositoryFixture() {
     }
 
     @Test
+    fun `accepted receipt corrects local completion only for the latest sample`() = runTest {
+        val writer = requireNotNull(outbox.discover(publish(), 0, false))
+        outbox.save(writer, 96.0, 100.0)
+        val first = requireNotNull(outbox.freeze(writer))
+        assertTrue(outbox.acknowledge(first, OfflineProgressResult.APPLIED, 1, false))
+        assertFalse(requireNotNull(repository.readLocalResume("s", "a", "i")).completed)
+        outbox.save(writer, 80.0, 100.0)
+        val second = requireNotNull(outbox.freeze(writer))
+        assertTrue(outbox.acknowledge(second, OfflineProgressResult.DUPLICATE, 2, true))
+        assertTrue(requireNotNull(repository.readLocalResume("s", "a", "i")).completed)
+    }
+
+    @Test
     fun `restart retries exact progress and duplicate advances only the queued finish`() = runTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val name = "offline-playback-restart.db"

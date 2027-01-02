@@ -24,6 +24,25 @@ class DiscoveryNavigationViewModelTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `watched changes reach retained seasons once without replacing their stacks`() {
+        val navigation = DiscoveryNavigationViewModel(FakeSessionGateway(), SavedStateHandle())
+        val season = DiscoveryDestination.SeasonDetail("season")
+        navigation.navigate(season)
+        val original = navigation.uiState.value
+        navigation.selectTab(PrimaryDestination.Search)
+        navigation.navigate(season)
+        navigation.navigate(DiscoveryDestination.ItemDetail("episode"))
+        navigation.progressChanged("episode")
+        navigation.progressChanged("episode")
+        navigation.back()
+        assertEquals(setOf("episode"), navigation.takePlayedEpisodes(navigation.uiState.value))
+        navigation.selectTab(PrimaryDestination.Home)
+        assertEquals(original.backStack, navigation.uiState.value.backStack)
+        assertEquals(setOf("episode"), navigation.takePlayedEpisodes(navigation.uiState.value))
+        assertTrue(navigation.takePlayedEpisodes(navigation.uiState.value).isEmpty())
+    }
+
+    @Test
     fun `credit person restores on original tab and Back returns to the same entry`() {
         val person = DiscoveryDestination.PersonDetail("12345678-1234-1234-1234-123456789abc", "Jo")
         val tabs = listOf(

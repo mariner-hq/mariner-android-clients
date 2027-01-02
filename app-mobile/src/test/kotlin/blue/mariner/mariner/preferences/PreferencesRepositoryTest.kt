@@ -6,9 +6,11 @@ import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PreferenceAppliedResponse
 import blue.mariner.mariner.core.api.PreferencesResponse
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.discovery.awaitState
+import blue.mariner.mariner.error.MarinerErrorMessages
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.runTest
@@ -23,6 +25,34 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 internal class PreferencesRepositoryTest : PreferencesRepositoryFixture() {
+    @Test
+    fun `cold offline settings are viewer scoped and a legacy response restores defaults`() =
+        runTest {
+            val cache = PlaybackProfileCache(context)
+            val viewer = requireNotNull(session.currentSignOutFence())
+            val profile = PlaybackProfile(1, 84, "fr")
+            assertTrue(cache.write(viewer, profile))
+            assertNull(cache.read(viewer.copy(userId = "other")))
+            assertNull(cache.read(viewer.copy(serverUrl = "https://other.example")))
+            gateway.preferencesHandler = { throw MarinerError.Network(IOException()) }
+            val restored = PreferencesRepository(
+                gateway,
+                session,
+                MarinerErrorMessages(context),
+                bus,
+                scope,
+                cache
+            )
+            restored.onForeground()
+            restored.state.awaitState { it.error != null }
+            assertEquals(profile, restored.forViewer(viewer).profile)
+            assertTrue(restored.state.value.visiblePreferences.isEmpty())
+            gateway.preferencesHandler = { PreferencesResponse() }
+            restored.refresh()
+            restored.state.awaitState { it.loaded }
+            assertEquals(PlaybackProfile(), restored.forViewer(viewer).profile)
+        }
+
     @Test
     fun `load maps preferences and excludes hidden onboarding controls`() = runTest {
         gateway.preferencesHandler = { sampleResponse() }

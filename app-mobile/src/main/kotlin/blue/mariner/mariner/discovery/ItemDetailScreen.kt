@@ -34,10 +34,11 @@ fun ItemDetailRoute(
     onOpenParty: (String) -> Unit = {},
     onAddToCollection: ((String, String) -> Unit)? = null,
     viewModel: ItemDetailViewModel = hiltViewModel(),
-    onOpenPerson: ((String, String) -> Unit)? = null
+    onOpenPerson: ((String, String) -> Unit)? = null,
+    onProgressChanged: (String) -> Unit = {}
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    LaunchedEffect(itemId) { viewModel.load(itemId) }
+    LaunchedEffect(itemId, viewModel) { viewModel.show(itemId, onProgressChanged) }
     LaunchedEffect(state.party.openPartyId) {
         state.party.openPartyId?.let { partyId ->
             viewModel.consumeOpenParty()
@@ -55,6 +56,7 @@ fun ItemDetailRoute(
         onStartParty = { _, _ -> viewModel.startParty() },
         onJoinParty = { _, _ -> viewModel.openExistingParty() },
         onToggleFavorite = viewModel::toggleFavorite,
+        onWatched = { viewModel.updateWatched(it, onChanged = onProgressChanged) },
         onAddToCollection = onAddToCollection
     )
 }
@@ -72,7 +74,8 @@ fun ItemDetailScreen(
     onJoinParty: ((String, String) -> Unit)? = null,
     onToggleFavorite: (() -> Unit)? = null,
     onAddToCollection: ((String, String) -> Unit)? = null,
-    onOpenPerson: ((String, String) -> Unit)? = null
+    onOpenPerson: ((String, String) -> Unit)? = null,
+    onWatched: ((ItemWatched) -> Unit)? = null
 ) {
     when (val contentState = state.state) {
         ItemDetailState.Loading -> DetailStateScaffold(
@@ -106,8 +109,8 @@ fun ItemDetailScreen(
         is ItemDetailState.Loaded -> ItemDetailLoaded(
             onOpenPerson = onOpenPerson,
             detail = contentState.detail,
-            party = state.party,
-            favorite = state.favorite,
+            state = state,
+            onWatched = onWatched,
             onBack = onBack,
             onPlay = onPlay,
             onDownload = onDownload,
@@ -125,8 +128,8 @@ fun ItemDetailScreen(
 private fun ItemDetailLoaded(
     onOpenPerson: ((String, String) -> Unit)?,
     detail: ItemDetailUi,
-    party: ItemDetailPartyUi,
-    favorite: ItemFavoriteUi,
+    state: ItemDetailUiState,
+    onWatched: ((ItemWatched) -> Unit)?,
     onBack: () -> Unit,
     onPlay: ((String, String) -> Unit)?,
     onDownload: ((String, String) -> Unit)?,
@@ -162,8 +165,8 @@ private fun ItemDetailLoaded(
             item(key = "item-detail-hero") {
                 ItemDetailHero(
                     detail = detail,
-                    party = party,
-                    favorite = favorite,
+                    state = state,
+                    onWatched = onWatched,
                     onPlay = onPlay,
                     onDownload = onDownload,
                     onSubtitles = onSubtitles,

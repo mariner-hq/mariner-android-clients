@@ -77,7 +77,8 @@ internal fun ListingFooter(
     loadMoreError: String?,
     endLabel: String,
     onLoadMore: () -> Unit,
-    contentPadding: PaddingValues = PaddingValues(vertical = MarinerSpacing.md)
+    contentPadding: PaddingValues = PaddingValues(vertical = MarinerSpacing.md),
+    isRefreshing: Boolean = false
 ) {
     Column(
         modifier = Modifier.fillMaxWidth().padding(contentPadding),
@@ -99,7 +100,7 @@ internal fun ListingFooter(
                 ),
                 onClick = onLoadMore,
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !isLoadingMore
+                enabled = !isLoadingMore && !isRefreshing
             )
             else -> Text(
                 text = endLabel,

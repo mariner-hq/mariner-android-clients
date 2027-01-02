@@ -13,5 +13,11 @@ data class AudioTrackResponse(
     @SerialName("language")
     val language: String? = null,
     @SerialName("channels")
-    val channels: Long? = null
+    val channels: Long? = null,
+    val title: String? = null,
+    @SerialName("is_default")
+    val isDefault: Boolean = false,
+    val commentary: Boolean = false,
+    @SerialName("visual_impaired")
+    val visualImpaired: Boolean = false
 )

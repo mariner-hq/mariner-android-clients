@@ -3,6 +3,7 @@ package blue.mariner.mariner.playback
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.offline.OfflinePlaybackWriter
 import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
@@ -41,7 +42,13 @@ internal class PlaybackProgressSync(
     fun reset(itemId: String? = null, account: SessionSignOutFence? = null) {
         online?.invalidate()
         online = if (itemId != null && account != null) {
-            OnlinePlaybackProgress(gateway, itemId, account.userId) { isCurrentAccount(account) }
+            OnlinePlaybackProgress(
+                gateway,
+                itemId,
+                account.userId,
+                onAccepted = gateway::onProgressAccepted,
+                isCurrent = { isCurrentAccount(account) }
+            )
         } else {
             null
         }
@@ -69,7 +76,8 @@ internal class PlaybackProgressSync(
         trigger: PlaybackProgressTrigger,
         isOperationCurrent: () -> Boolean,
         account: SessionSignOutFence,
-        local: Boolean = false
+        local: Boolean = false,
+        profile: PlaybackProfile = PlaybackProfile()
     ): Job? {
         if (durationMs <= 0L && (!local || positionMs <= 0L)) return null
         val saveEpoch = epoch
@@ -103,7 +111,7 @@ internal class PlaybackProgressSync(
                     }
                     return@withLock
                 }
-                val decision = policy.decide(positionSeconds, durationSeconds, trigger)
+                val decision = policy.decide(positionSeconds, durationSeconds, trigger, profile)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 if (local) {
                     val saved = saveLocal(
@@ -158,8 +166,10 @@ internal class PlaybackProgressSync(
         saveEpoch: Long
     ) {
         try {
-            online?.save(save, saveEpoch) ?: return
-            if (saveEpoch == epoch) policy.onSaveSucceeded(save)
+            val receipt = online?.save(save, saveEpoch) ?: return
+            if (saveEpoch == epoch) {
+                policy.onSaveSucceeded(save, receipt.completed)
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: MarinerError) {

@@ -18,6 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerTopBar
+import blue.mariner.mariner.core.playback.MusicQueue
 
 @Composable
 fun BrowseRoute(
@@ -27,7 +28,8 @@ fun BrowseRoute(
     onBack: () -> Unit,
     onOpenItem: (String) -> Unit,
     onOpenShow: (String) -> Unit,
-    viewModel: BrowseViewModel = hiltViewModel()
+    viewModel: BrowseViewModel = hiltViewModel(),
+    onPlayMusic: ((MusicQueue) -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     LaunchedEffect(libraryId, libraryName, libraryType) {
@@ -39,6 +41,7 @@ fun BrowseRoute(
         onRetry = viewModel::retry,
         onRefresh = viewModel::refresh,
         onLoadMore = viewModel::loadMore,
+        onPlayMusic = onPlayMusic,
         onOpenItem = onOpenItem,
         onOpenShow = onOpenShow,
         onOpenFilters = viewModel::openFilters,
@@ -67,7 +70,8 @@ fun BrowseScreen(
     onResetQuery: () -> Unit = onClearFilters,
     onRemoveFilterChip: (String) -> Unit = {},
     onApplySort: (DiscoverySortDraft) -> Unit = {},
-    onLayoutChange: (DiscoveryLayout) -> Unit = {}
+    onLayoutChange: (DiscoveryLayout) -> Unit = {},
+    onPlayMusic: ((MusicQueue) -> Unit)? = null
 ) {
     val mapper = rememberSmartPlaylistUiMapper()
     var showSort by remember { mutableStateOf(false) }
@@ -131,6 +135,7 @@ fun BrowseScreen(
                 onBack = onBack,
                 onRefresh = onRefresh,
                 onLoadMore = onLoadMore,
+                onPlayMusic = onPlayMusic,
                 onOpenItem = onOpenItem,
                 onOpenShow = onOpenShow,
                 onOpenFilters = onOpenFilters,

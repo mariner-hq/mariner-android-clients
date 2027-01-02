@@ -2,6 +2,8 @@ package blue.mariner.mariner.preferences
 
 import blue.mariner.mariner.core.api.PreferenceValueResponse
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import kotlinx.serialization.json.JsonElement
 
 /** Confirmed or optimistically displayed profile preference with registry metadata. */
@@ -64,7 +66,7 @@ data class PreferencesState(
         get() = displayedPreferences.filter { !it.hidden && it.section != SECTION_ONBOARDING }
 
     val effectivePlayback: PlaybackPreferences
-        get() = PlaybackPreferencesMapper.from(displayedPreferences)
+        get() = PlaybackPreferencesMapper.from(displayedPreferences, preferences)
 
     companion object {
         const val SECTION_ONBOARDING = "onboarding"
@@ -74,6 +76,8 @@ data class PreferencesState(
 /** App-wide preference source consumed by playback, language and home refresh wiring. */
 interface PlaybackPreferencesSource {
     val playbackPreferences: kotlinx.coroutines.flow.StateFlow<PlaybackPreferences>
+
+    fun forViewer(viewer: SessionSignOutFence?): PlaybackPreferences = playbackPreferences.value
 }
 
 /** App-wide preference repository seam; screens and tests depend on this interface. */
@@ -100,6 +104,9 @@ object PreferenceKeys {
     const val NEXT_UP_WAIT = "playback.next_up_wait"
     const val ON_FINISH = "playback.on_finish"
     const val RESUME_BEHAVIOUR = "playback.resume_behaviour"
+    const val SAVE_PERCENT = PlaybackProfile.SAVE
+    const val COMPLETION_PERCENT = PlaybackProfile.COMPLETION
+    const val PREFERRED_AUDIO_LANGUAGE = PlaybackProfile.AUDIO
     const val DEFAULT_VOLUME = "playback.default_volume"
     const val SUBTITLE_DEFAULT_MODE = "subtitles.default_mode"
     const val PREFERRED_SUBTITLE_LANGUAGE = "subtitles.preferred_language"

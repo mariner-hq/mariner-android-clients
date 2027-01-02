@@ -79,7 +79,8 @@ internal class TvPlaybackHlsReader(
                     clientSessionId = clientSessionId,
                     subtitleTrackId = null,
                     hdr = hlsPlan.requestHdr.takeIf { it },
-                    playbackSync = readOnlyTransport
+                    playbackSync = readOnlyTransport,
+                    audioIndex = hlsPlan.audioIndex
                 )
             } catch (cancellation: CancellationException) {
                 throw cancellation

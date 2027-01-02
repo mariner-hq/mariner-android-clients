@@ -3,9 +3,7 @@ package blue.mariner.mariner.core.api
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerializationException
-import okhttp3.RequestBody
 import okhttp3.ResponseBody
-import okio.BufferedSink
 import retrofit2.HttpException
 import retrofit2.Response as RetrofitResponse
 
@@ -77,11 +75,12 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
     suspend fun seasonItems(
         id: String,
         offset: Int? = null,
-        limit: Int? = null
+        limit: Int? = null,
+        presentableOnly: Boolean? = null
     ): PaginatedMediaItems {
         val encoded = MarinerPathSegment.encode(id)
         val response = execute(UnauthorizedContext.Session) {
-            service.seasonItems(encoded, offset, limit)
+            service.seasonItems(encoded, offset, limit, presentableOnly)
         }
         return requireBody(response)
     }
@@ -139,7 +138,7 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
             requireBody(
                 execute(UnauthorizedContext.Session) {
                     if (launch) {
-                        service.launchPlaybackSync(encoded, LaunchBody)
+                        service.launchPlaybackSync(encoded, OneShotBody())
                     } else {
                         service.playbackSync(encoded)
                     }
@@ -173,8 +172,10 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
         hdr: Boolean? = null,
-        playbackSync: Boolean = false
+        playbackSync: Boolean = false,
+        audioIndex: Long? = null
     ): HlsSessionResponse {
+        require(audioIndex == null || audioIndex >= 0)
         val encoded = MarinerPathSegment.encode(itemId)
         val requestedHdr = hdr?.takeIf { it }
         val response = execute(UnauthorizedContext.Session) {
@@ -184,7 +185,8 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
                 clientSessionId,
                 subtitleTrackId,
                 requestedHdr,
-                playbackSync.takeIf { it }
+                playbackSync.takeIf { it },
+                audioIndex
             )
         }
         return requireBody(response)
@@ -204,9 +206,14 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
         mediaRequests.hlsPlaylistStatus(masterPlaylistUrl)
 
     /** `GET /api/v1/downloads` -- the caller's downloads, newest first (200). */
-    suspend fun downloads(): List<DownloadResponse> {
-        val response = execute(UnauthorizedContext.Session) { service.downloads() }
-        return requireBody(response)
+    suspend fun downloads(): List<DownloadResponse> = personalList(
+        DownloadPage.serializer(),
+        DownloadResponse.serializer(),
+        DownloadResponse::id,
+        DownloadResponse::userId,
+        valid = { it.mediaItemId.isNotBlank() }
+    ) { offset, limit ->
+        execute(UnauthorizedContext.Session) { service.downloads(offset, limit) }
     }
 
     /** `GET /api/v1/items/{id}/download/options` -- tiers, codecs and original. */
@@ -332,14 +339,18 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
      * `GET /api/v1/items/{id}/next-up` -- next episode, or null when the
      * server answers 204 No Content (end of show or not an episode).
      */
-    suspend fun nextUp(itemId: String): ItemDetail? {
+    suspend fun nextUp(itemId: String): ItemDetail? = adjacentEpisode(itemId, service::nextUp)
+
+    suspend fun previousEpisode(itemId: String): ItemDetail? =
+        adjacentEpisode(itemId, service::previousEpisode)
+
+    private suspend fun adjacentEpisode(
+        itemId: String,
+        fetch: suspend (String) -> RetrofitResponse<ItemDetail>
+    ): ItemDetail? {
         val encoded = MarinerPathSegment.encode(itemId)
-        val response = execute(UnauthorizedContext.Session) { service.nextUp(encoded) }
-        if (response.code() == 204) {
-            response.errorBody()?.close()
-            return null
-        }
-        return requireBody(response)
+        val response = execute(UnauthorizedContext.Session) { fetch(encoded) }
+        return if (response.code() == 204) null else requireBody(response)
     }
 
     /** `GET /api/v1/parties` -- visible parties, any state (200). */
@@ -485,13 +496,5 @@ abstract class MarinerApiClientBase(protected val maxSubtitlePreviewBytes: Long)
     protected fun closeResponse(response: RetrofitResponse<ResponseBody>) {
         response.errorBody()?.close()
         response.body()?.close()
-    }
-
-    // Even an empty POST creates an ordering slot. Prevent transparent OkHttp resends.
-    private object LaunchBody : RequestBody() {
-        override fun contentType() = null
-        override fun contentLength() = 0L
-        override fun isOneShot() = true
-        override fun writeTo(sink: BufferedSink) = Unit
     }
 }

@@ -11,6 +11,7 @@ import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.api.SubtitleDownloadRequest
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.offline.OfflineLocalCopy
+import blue.mariner.mariner.core.playback.ApiEpisodeNavigationGateway
 import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
@@ -19,9 +20,12 @@ import blue.mariner.mariner.core.playback.PlaybackSource
 import blue.mariner.mariner.core.playback.PlaybackSubtitleConfiguration
 import blue.mariner.mariner.core.playback.PlaybackSubtitleTrack
 import blue.mariner.mariner.core.playback.PlaybackTrickplayManifest
+import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
+import blue.mariner.mariner.core.playback.toPlaybackMarkersResponse
 import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.offline.OfflineDownloadsGateway
 import blue.mariner.mariner.offline.OfflineLocalPlaybackState
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -36,11 +40,17 @@ import kotlinx.coroutines.flow.MutableSharedFlow
  */
 class SessionPlaybackGateway(
     private val sessionGateway: SessionGateway,
-    private val offlineDownloadsGateway: OfflineDownloadsGateway
+    private val offlineDownloadsGateway: OfflineDownloadsGateway,
+    private val invalidations: ViewerInvalidationBus = ViewerInvalidationBus()
 ) : PlaybackGateway {
     private val changeSignals = MutableSharedFlow<SubtitleTrackChange>(extraBufferCapacity = 8)
 
     override val subtitleTrackChanges: Flow<SubtitleTrackChange> = changeSignals
+
+    override fun onProgressAccepted() {
+        invalidations.signal(setOf(ViewerInvalidationTarget.Home))
+    }
+
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse =
         authenticatedClient().technicalInfo(itemId)
 
@@ -80,7 +90,8 @@ class SessionPlaybackGateway(
         clientSessionId: String?,
         subtitleTrackId: String?,
         hdr: Boolean?,
-        playbackSync: Boolean
+        playbackSync: Boolean,
+        audioIndex: Long?
     ): PlaybackHlsSessionStart {
         val owner = sessionGateway.currentSignOutFence() ?: throw MarinerError.Unauthorized()
         val client = authenticatedClient()
@@ -91,7 +102,8 @@ class SessionPlaybackGateway(
             clientSessionId = clientSessionId,
             subtitleTrackId = subtitleTrackId,
             hdr = hdr,
-            playbackSync = playbackSync
+            playbackSync = playbackSync,
+            audioIndex = audioIndex
         )
         return PlaybackHlsSessionStart(
             response = response,
@@ -163,19 +175,11 @@ class SessionPlaybackGateway(
         return PlaybackNextUpResult.Available(item.toPlaybackNextUpItem())
     }
 
-    override suspend fun nextUpDetails(itemId: String): PlaybackNextUpFetchResult {
-        val item = authenticatedClient().nextUp(itemId)
-            ?: return PlaybackNextUpFetchResult.None
-        return PlaybackNextUpFetchResult.Available(
-            PlaybackNextUpDetails(
-                item = item.toPlaybackNextUpItem(),
-                posterUrl = item.posterUrl,
-                backdropUrl = item.backdropUrl,
-                runtimeMinutes = item.runtime,
-                episodeNumber = item.episodeNumber
-            )
-        )
-    }
+    override fun episodeNavigation(viewerId: String) =
+        sessionGateway.authenticatedClient()?.let { ApiEpisodeNavigationGateway(it, viewerId) }
+
+    override suspend fun nextUpDetails(itemId: String): PlaybackNextUpFetchResult =
+        authenticatedClient().nextUp(itemId).toNextUpFetchResult()
 
     override fun subtitleMediaRequest(itemId: String, trackId: String): PlaybackScopedRequest {
         val request = authenticatedClient().mediaRequests.subtitleRequest(itemId, trackId)

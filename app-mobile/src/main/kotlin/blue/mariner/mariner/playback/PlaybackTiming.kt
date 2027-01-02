@@ -1,5 +1,7 @@
 package blue.mariner.mariner.playback
 
+import blue.mariner.mariner.core.playback.PlaybackMarkerPolling
+
 /**
  * Bounded timing for HLS readiness, start retries, extras polling and session
  * cleanup. Production defaults keep server pressure low while staying
@@ -36,8 +38,8 @@ data class PlaybackTiming(
          * discovery is asynchronous and is never cancelled by this timeout.
          */
         const val DEFAULT_EXTRAS_LOAD_TIMEOUT_MS: Long = 1_500L
-        const val DEFAULT_MARKERS_POLL_INTERVAL_MS: Long = 5_000L
-        const val DEFAULT_MARKERS_POLL_MAX_ATTEMPTS: Int = 12
+        const val DEFAULT_MARKERS_POLL_INTERVAL_MS: Long = PlaybackMarkerPolling.INTERVAL_MS
+        const val DEFAULT_MARKERS_POLL_MAX_ATTEMPTS: Int = PlaybackMarkerPolling.MAX_POLLS
         const val DEFAULT_TRICKPLAY_MANIFEST_POLL_INTERVAL_MS: Long = 5_000L
         const val DEFAULT_TRICKPLAY_MANIFEST_POLL_MAX_ATTEMPTS: Int = 12
         const val DEFAULT_TRICKPLAY_FETCH_TIMEOUT_MS: Long = 5_000L

@@ -33,6 +33,28 @@ class SessionAccountGatewayTest {
     private val json = Json { ignoreUnknownKeys = true }
 
     @Test
+    fun `confirmed actions reject a previous login before sending`() = runTest {
+        MockWebServer().use { server ->
+            server.start()
+            val sessions = GenerationSession(AccountFakeSessionGateway(client = client(server)))
+            val gateway = SessionAccountGateway(sessions)
+            val old = checkNotNull(sessions.currentSignOutFence())
+            sessions.relogin()
+            val decision = runCatching { gateway.decideDevice(old, "ABCD-1234", true) }
+            val logout = runCatching { gateway.logoutEverywhere(old) }
+            assertTrue(decision.exceptionOrNull() is MarinerError.Unauthorized)
+            assertTrue(logout.exceptionOrNull() is MarinerError.Unauthorized)
+            assertEquals(0, server.requestCount)
+            val active = checkNotNull(sessions.currentSignOutFence())
+            repeat(2) { server.enqueue(MockResponse.Builder().code(204).build()) }
+            gateway.decideDevice(active, "ABCD-1234", false)
+            gateway.logoutEverywhere(active)
+            assertEquals("/api/v1/auth/device/approve", server.takeRequest().target)
+            assertEquals(active.userId, server.takeRequest().headers["X-Mariner-Expected-User"])
+        }
+    }
+
+    @Test
     fun `account calls use verified endpoints and map decoded responses`() = runTest {
         MockWebServer().use { server ->
             server.enqueue(jsonResponse(200, profileJson("Updated")))

@@ -41,6 +41,12 @@ Never move a published tag or overwrite its downloads.
 
 - Google Play: `app-mobile` and `app-tv` `playstore` flavor.
 - Amazon Appstore: `app-tv` `amazon` flavor for Fire TV.
+
+On a supported phone and tablet, enter picture-in-picture from a playing
+solo video. Check captions, rotation, expansion without a second launch,
+dismissal and sign-out. Verify ordinary Home still pauses without pinning,
+and that disabling picture-in-picture in Android settings leaves full-screen
+playback usable.
 - Package IDs:
   `blue.mariner.mariner` (mobile) and `blue.mariner.mariner.tv` (TV).
 
@@ -101,6 +107,9 @@ fingerprint. The Play upload key and Play-managed app signing key may differ.
 - Review the Play data-safety form and Amazon privacy disclosures before each
   submission; do not claim features or data use that the build does not have.
 - Keep dependency licenses and `NOTICE` current before distribution.
+  Verify both TV APKs contain `assets/licenses/nayuki-qrcodegen.txt`. Scan the
+  sign-in QR with a phone and check it opens the displayed address, including
+  any server mount path, without filling in the separate approval code.
 
 ## Release checklist
 

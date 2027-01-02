@@ -39,7 +39,15 @@ internal class PlaybackSettingsNavigationTest : PlaybackControlsFixture() {
     @Test
     fun `audio and speed change inside settings without transport actions`() {
         val controls = controls()
-        val audio = NativeOption(NativeSetting.Audio, false, 2, label = "Commentary")
+        val audio = NativeOption(
+            NativeSetting.Audio,
+            false,
+            2,
+            "fr",
+            "Director",
+            serverAudioIndex = 17,
+            commentary = true
+        )
         val speed = NativeOption(NativeSetting.Speed, false, speed = 1.5f)
         val changes = mutableListOf<NativeOption>()
         setPlaybackContent {

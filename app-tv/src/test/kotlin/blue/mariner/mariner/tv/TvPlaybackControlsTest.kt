@@ -25,9 +25,12 @@ import androidx.compose.ui.test.pressKey
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.core.design.MarinerTheme
+import blue.mariner.mariner.core.playback.PlaybackMarker
+import blue.mariner.mariner.core.playback.PlaybackMarkerKind
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackReason
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
+import blue.mariner.mariner.tv.playback.TvMarkerState
 import blue.mariner.mariner.tv.playback.TvPlaybackControlsHolder
 import blue.mariner.mariner.tv.playback.TvPlaybackScreen
 import blue.mariner.mariner.tv.playback.TvPlaybackScreenContent
@@ -113,6 +116,26 @@ class TvPlaybackControlsTest {
         virtualNowMs += deltaMs
         composeRule.runOnIdle { controls.onIdleTimeout() }
         composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `Up explicitly focuses the idle skip prompt and Center activates only once`() {
+        val controls = controls()
+        val skip = PlaybackMarker("intro", PlaybackMarkerKind.Intro, 20.0, 40.5)
+        val state = readyState().copy(markers = TvMarkerState(skip = skip))
+        val seeks = mutableListOf<Long>()
+        setPlaybackContent {
+            PlaybackControls(controls, state, onSeek = { seeks += it })
+        }
+        advance(controls, 4_000)
+        composeRule.onNodeWithContentDescription("Pause media").assertDoesNotExist()
+        composeRule.onNodeWithText("Skip intro").assertExists()
+        composeRule.pressFocused(Key.DirectionUp)
+        composeRule.onNodeWithText("Skip intro").assertIsFocused()
+        advance(controls, 4_000)
+        composeRule.pressFocused(Key.DirectionCenter)
+        assertEquals(listOf(40_500L), seeks)
+        composeRule.onNodeWithContentDescription("Pause media").assertIsFocused()
     }
 
     private fun assertHidden() {

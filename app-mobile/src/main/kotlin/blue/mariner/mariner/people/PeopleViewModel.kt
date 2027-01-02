@@ -10,6 +10,8 @@ import blue.mariner.mariner.core.design.DistinctPages
 import blue.mariner.mariner.discovery.DiscoveryBreadthGateway
 import blue.mariner.mariner.discovery.DiscoveryBreadthMapper
 import blue.mariner.mariner.discovery.DiscoveryBreadthRequests
+import blue.mariner.mariner.discovery.ListingWindow
+import blue.mariner.mariner.discovery.requireOffset
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,18 +35,33 @@ class PeopleViewModel @Inject constructor(
     val uiState: StateFlow<PeopleUiState> = mutableState.asStateFlow()
 
     private val requests = DiscoveryBreadthRequests(viewModelScope, sessionGateway) {
+        started = false
         mutableState.value = PeopleUiState()
     }
 
     private val pages = DistinctPages(PeopleItemUi::id)
+    private val window = ListingWindow(PeopleState.Loaded::hasMore)
+    private var started = false
     private val controls: PeopleControlUi get() = mutableState.value.controls
     private val loaded: PeopleState.Loaded? get() = mutableState.value.state as? PeopleState.Loaded
 
-    fun load() = requestPage(null, append = false)
+    fun load() {
+        if (!started) return retry()
+        val current = loaded ?: return
+        if (window.stale &&
+            !current.isLoadingMore &&
+            current.refreshError == null &&
+            current.loadMoreError == null
+        ) {
+            refresh()
+        }
+    }
 
-    fun retry() = load()
+    fun retry() = requestPage(null, append = false)
 
-    fun refresh() = requestPage(loaded, append = false)
+    fun refresh() {
+        if (loaded?.isRefreshing != true) requestPage(loaded, append = false)
+    }
 
     fun loadMore() {
         val current = loaded ?: return
@@ -77,7 +94,7 @@ class PeopleViewModel @Inject constructor(
             current.directionParam != next.directionParam ||
             current.roleParam != next.roleParam
         ) {
-            load()
+            requestPage(null, append = false)
         }
     }
 
@@ -87,10 +104,10 @@ class PeopleViewModel @Inject constructor(
 
     private fun requestPage(current: PeopleState.Loaded?, append: Boolean) {
         if (sessionGateway.session.value == null) return
+        started = true
         requests.cancelAll()
         val query = controls
         val previous = current?.takeIf { append }
-        val offset = previous?.nextOffset ?: 0
         val pending = current?.copy(
             isRefreshing = !append,
             refreshError = previous?.refreshError,
@@ -100,25 +117,28 @@ class PeopleViewModel @Inject constructor(
         publish(pending ?: PeopleState.Loading)
         requests.launch { isCurrent ->
             try {
-                val page = breadthGateway.people(
-                    offset = offset.toLong(),
-                    limit = PAGE_SIZE,
-                    sort = query.sortParam,
-                    direction = query.directionParam,
-                    role = query.roleParam
-                )
-                if (!isCurrent()) return@launch
-                val progress = page.windowPage(offset)
-                val people = page.people.map(mapper::person)
-                publish(
+                val result = window.read(requests, previous, current != null && !append) { prefix ->
+                    val offset = prefix?.nextOffset ?: 0
+                    val page = breadthGateway.people(
+                        offset = offset.toLong(),
+                        limit = PAGE_SIZE,
+                        sort = query.sortParam,
+                        direction = query.directionParam,
+                        role = query.roleParam
+                    )
+                    requests.ensureCurrent()
+                    val progress = page.windowPage(offset)
+                    progress.requireOffset(offset.toLong())
+                    val people = page.people.map(mapper::person)
                     PeopleState.Loaded(
-                        people = previous?.let { pages.append(it.people, people) } ?: people,
+                        people = pages.append(prefix?.people.orEmpty(), people),
                         total = page.total,
                         nextOffset = progress.nextOffsetInt,
                         hasMore = progress.hasMore,
                         refreshError = previous?.refreshError
                     )
-                )
+                }
+                publish(result)
             } catch (error: MarinerError) {
                 if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {

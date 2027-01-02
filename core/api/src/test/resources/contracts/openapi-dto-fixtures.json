@@ -1,4 +1,20 @@
 {
+  "ActivityFeedEntryDto": {
+    "id": "entry-1",
+    "event_name": "stream.started",
+    "created_at": 1704067200
+  },
+  "ActivityFeedResponse": {
+    "items": [
+      {
+        "id": "entry-1",
+        "event_name": "stream.started",
+        "event_data": {"event": "stream.started"},
+        "created_at": 1704067200
+      }
+    ],
+    "total": 21
+  },
   "AddCollectionItemRequest": {
     "media_item_id": "item-1",
     "show_id": null
@@ -6,8 +22,12 @@
   "AudioTrackResponse": {
     "channels": 6,
     "codec": "aac",
+    "commentary": true,
+    "is_default": true,
     "language": "eng",
-    "track_index": 1
+    "title": "Director",
+    "track_index": 1,
+    "visual_impaired": true
   },
   "AuthResponse": {
     "token": "session-token",
@@ -122,6 +142,21 @@
     "name": "Sam Director",
     "person_id": "person-2"
   },
+  "DeviceDecision": {
+    "approve": true,
+    "expected_user_id": "user-1",
+    "user_code": "ABCD-2345"
+  },
+  "DevicePoll": {
+    "device_code": "private-fixture"
+  },
+  "DeviceStartResponse": {
+    "device_code": "private-fixture",
+    "expires_in": 300,
+    "interval": 5,
+    "user_code": "ABCD-2345",
+    "verification_uri": "/connect"
+  },
   "DeviceResponse": {
     "active_session_count": 1,
     "browser": "Chrome",
@@ -193,6 +228,28 @@
     "subtitle_track_id": "subtitle-1",
     "tier": "1080p",
     "video_codec": "hevc"
+  },
+  "DownloadPage": {
+    "has_more": true,
+    "items": [
+      {
+        "audio_codec": "aac",
+        "container": "mp4",
+        "created_at": 1704067200,
+        "delivered_mode": "sdr",
+        "estimated_bytes": 15000000,
+        "hdr": false,
+        "id": "download-1",
+        "media_item_id": "item-1",
+        "status": "queued",
+        "tier_name": "1080p",
+        "title": "Sample Movie",
+        "user_id": "user-1",
+        "video_codec": "hevc"
+      }
+    ],
+    "limit": 1,
+    "offset": 0
   },
   "DownloadResponse": {
     "audio_codec": "aac",
@@ -502,6 +559,10 @@
     ],
     "vote_average": 7.8,
     "vote_count": 1234,
+    "watched": {
+      "eligible": false,
+      "snapshot": null
+    },
     "year": 2024
   },
   "LibraryEntry": {
@@ -880,6 +941,34 @@
     "position_seconds": 50.0,
     "updated_at": 1704067200
   },
+  "PlaybackSnapshotsRequest": {
+    "item_ids": ["54f6f89d-3985-4b13-802c-4c197ec504ca", "52d83005-7387-4318-8ba4-37ec108478df"]
+  },
+  "PlaybackSnapshotItem": {
+    "media_item_id": "54f6f89d-3985-4b13-802c-4c197ec504ca",
+    "snapshot": null
+  },
+  "PlaybackSnapshotsResponse": {
+    "version": 1,
+    "items": [
+      {
+        "media_item_id": "54f6f89d-3985-4b13-802c-4c197ec504ca",
+        "snapshot": null
+      },
+      {
+        "media_item_id": "52d83005-7387-4318-8ba4-37ec108478df",
+        "snapshot": {
+          "outcome": "current",
+          "revision": 4,
+          "state": null,
+          "batch_limit": 50,
+          "transport_read_only": false,
+          "version": 1,
+          "viewer_id": "108079cb-35f9-434e-919e-03ad85c5b10a"
+        }
+      }
+    ]
+  },
   "PlaybackSyncRequest": {
     "base_revision": 4,
     "duration_seconds": 200.0,
@@ -1078,6 +1167,22 @@
         "url": "https://www.youtube.com/watch?v=abc123"
       }
     ]
+  },
+  "SessionPage": {
+    "has_more": false,
+    "items": [
+      {
+        "created_at": 1704067200,
+        "expires_at": 1704326400,
+        "id": "session-1",
+        "is_current": true,
+        "last_seen_at": 1704067500,
+        "user_id": "user-1",
+        "username": "alex"
+      }
+    ],
+    "limit": 20,
+    "offset": 0
   },
   "SessionResponse": {
     "browser": "Chrome",
@@ -1327,13 +1432,19 @@
       {
         "channels": 6,
         "codec": "aac",
+        "commentary": false,
+        "is_default": true,
         "language": "eng",
-        "track_index": 1
+        "title": "English",
+        "track_index": 1,
+        "visual_impaired": false
       }
     ],
     "hdr_output_available": true,
     "hdr_output_codec": "hevc",
     "high_bit_depth": true,
+    "hls_audio_selection": true,
+    "preferred_audio_index": 1,
     "probe_attempts": 0,
     "probe_error": null,
     "probe_state": "ok",
@@ -1502,5 +1613,16 @@
     "total_completed_items": 3,
     "total_plays": 4,
     "total_watched_seconds": 7200
+  },
+  "WatchedDetailResponse": {
+    "eligible": true,
+    "snapshot": {
+      "outcome": "current",
+      "revision": 4,
+      "state": null,
+      "transport_read_only": false,
+      "version": 1,
+      "viewer_id": "108079cb-35f9-434e-919e-03ad85c5b10a"
+    }
   }
 }

@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.R
+import blue.mariner.mariner.core.design.MarinerInlineError
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
 import blue.mariner.mariner.core.design.MarinerTopBar
@@ -39,6 +40,7 @@ fun SearchRoute(
     onOpenCollections: (() -> Unit)? = null
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.resume() }
     SearchScreen(
         state = state,
         onQueryChange = viewModel::onQueryChange,
@@ -146,6 +148,14 @@ fun SearchScreen(
                 onScopeChange = onScopeChange,
                 onClearQuery = onClearQuery
             )
+            (state.result as? SearchResultState.Success)?.refreshError?.let { message ->
+                MarinerInlineError(
+                    message = message,
+                    retryText = stringResource(R.string.common_tryAgain),
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = horizontalPadding)
+                )
+            }
             when (presentation) {
                 SearchPresentation.Discovery -> SearchDiscoveryState(
                     onOpenGenres = onOpenGenres,

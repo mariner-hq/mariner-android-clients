@@ -179,6 +179,12 @@ private fun SignedInDestinations(
                         is TvDestination.Playback -> TvPlaybackRoute(
                             itemId = current.itemId,
                             title = current.title,
+                            onEpisode = { id, title ->
+                                navigationViewModel.replacePlayback(
+                                    current,
+                                    TvDestination.Playback(id, title)
+                                )
+                            },
                             onBack = navigateBack
                         )
                     }

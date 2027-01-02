@@ -79,6 +79,7 @@ internal object DiscoveryDestinationCodec {
             encodeField(destination.name)
         ).joinToString(FIELD_SEPARATOR)
         DiscoveryDestination.Account -> "account"
+        DiscoveryDestination.ActivityFeed -> "activity"
         DiscoveryDestination.Preferences -> "preferences"
     }
 
@@ -198,6 +199,7 @@ internal object DiscoveryDestinationCodec {
                 null
             }
             "account" -> DiscoveryDestination.Account
+            "activity" -> DiscoveryDestination.ActivityFeed
             "preferences" -> DiscoveryDestination.Preferences
             else -> null
         }

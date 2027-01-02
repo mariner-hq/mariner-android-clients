@@ -5,6 +5,7 @@ import blue.mariner.mariner.core.api.LibraryEntry
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.MediaItem
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -16,10 +17,45 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 internal class SearchRequestLifecycleTest : SearchRequestFixture() {
+    @Test
+    fun `stale search revalidates the same result identity and retries without stale rows`() =
+        runTest {
+            discovery.searchHandler = { _, _, offset, _ ->
+                searchPage(listOf(sampleMediaEntry(id = "old-$offset")), total = 40)
+            }
+            submit("arrival")
+            viewModel.loadMore()
+            val before = viewModel.uiState.value.result as SearchResultState.Success
+            assertEquals(2, before.items.size)
+            viewModel.resume()
+            assertEquals(2, discovery.searchRequests.size)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+            discovery.searchHandler = { _, _, offset, _ ->
+                if (offset != 0) throw MarinerError.Server(500)
+                searchPage(listOf(sampleMediaEntry(id = "new")), total = 40)
+            }
+            viewModel.resume()
+            val failed = viewModel.uiState.value.result as SearchResultState.Success
+            assertEquals(before.items, failed.items)
+            assertTrue(failed.refreshError != null)
+            viewModel.resume()
+            assertEquals(4, discovery.searchRequests.size)
+            discovery.searchHandler = { _, _, _, _ ->
+                searchPage(listOf(sampleMediaEntry(id = "new")))
+            }
+            viewModel.retry()
+            val fresh = viewModel.uiState.value.result as SearchResultState.Success
+            assertEquals(before.resultId, fresh.resultId)
+            assertEquals("new", fresh.items.single().id)
+            assertFalse(fresh.hasMore)
+            assertNull(fresh.refreshError)
+        }
+
     @Test
     fun `same account sign-in drops pending search and clears query`() = runTest {
         val sessions = DiscoveryBreadthSessionFixture()

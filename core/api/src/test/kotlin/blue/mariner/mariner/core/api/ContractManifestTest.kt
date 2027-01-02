@@ -40,7 +40,13 @@ class ContractManifestTest {
         assertEquals(
             setOf(
                 "POST api/v1/auth/login",
+                "POST api/v1/auth/device/start",
+                "POST api/v1/auth/device/poll",
+                "POST api/v1/auth/device/approve",
+                "DELETE api/v1/me/sessions",
+                "GET api/v1/items/{}/previous-episode",
                 "GET api/v1/auth/me",
+                "GET api/v1/activity-feed",
                 "POST api/v1/auth/logout",
                 "GET api/v1/home",
                 "POST api/v1/browse",
@@ -53,6 +59,7 @@ class ContractManifestTest {
                 "GET api/v1/items/{}/playback-state",
                 "PUT api/v1/items/{}/playback-state",
                 "GET api/v1/items/{}/playback-sync",
+                "POST api/v1/playback-sync/snapshots",
                 "POST api/v1/items/{}/playback-sync",
                 "PUT api/v1/items/{}/playback-sync",
                 "GET api/v1/items/{}/stream",

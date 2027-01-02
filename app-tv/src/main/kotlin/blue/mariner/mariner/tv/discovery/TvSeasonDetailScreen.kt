@@ -71,6 +71,15 @@ fun TvSeasonDetailScreen(
         loadedState?.episodes?.map { it.id }.orEmpty()
     }
     val listState = rememberLazyListState()
+    val prefetch = rememberPagePrefetch(
+        episodeIds.size,
+        loadedState?.hasMore == true &&
+            !loadedState.isLoadingEpisodes &&
+            !loadedState.isLoadingMore &&
+            loadedState.episodesError == null &&
+            loadedState.loadMoreError == null,
+        onLoadMore
+    )
     val credits = rememberCreditFocus(listState, readingFocus)
     val paging = remember(listState) { TvDetailPaging(listState) }
     val listFocus = remember(listState) { TvDetailListFocus(listState) }
@@ -268,17 +277,6 @@ fun TvSeasonDetailScreen(
         onDispose { unregister?.invoke() }
     }
 
-    fun moveTarget(offset: Int): Boolean {
-        val latest = loadedState ?: return false
-        val targets = focusTargets(latest)
-        val current = focusedTarget ?: return false
-        val index = targets.indexOf(current)
-        if (index < 0) return false
-        val next = targets.getOrNull(index + offset) ?: return false
-        requestFocusTarget(next)
-        return true
-    }
-
     val keyHandler = if (loadedState != null) {
         Modifier.onPreviewKeyEvent { event ->
             if (
@@ -292,6 +290,17 @@ fun TvSeasonDetailScreen(
             if (credits.active) return@onPreviewKeyEvent credits.handle(event.key)
             val latest = loadedState
             val targets = focusTargets(latest)
+            // Repeats can arrive before a lazy row has composed and received focus.
+            val current = pendingFocusTarget ?: focusedTarget
+            val currentIndex = targets.indexOf(current)
+            if (event.key == Key.DirectionDown &&
+                latest.isLoadingMore &&
+                current == episodeIds.lastOrNull() &&
+                !backFocused &&
+                !readingFocused
+            ) {
+                return@onPreviewKeyEvent true
+            }
             if (event.key == Key.DirectionDown &&
                 (
                     readingFocused ||
@@ -322,11 +331,12 @@ fun TvSeasonDetailScreen(
                 Key.DirectionUp -> {
                     if (backFocused) {
                         true
-                    } else if (targets.isEmpty() || focusedTarget == targets.firstOrNull()) {
+                    } else if (currentIndex <= 0) {
+                        pendingFocusTarget = null
                         backFocus.requestFocus()
                         true
                     } else {
-                        moveTarget(-1)
+                        requestFocusTarget(targets[currentIndex - 1])
                         true
                     }
                 }
@@ -349,14 +359,13 @@ fun TvSeasonDetailScreen(
                         }
                         true
                     } else {
-                        val currentIndex = targets.indexOf(focusedTarget)
                         when {
                             currentIndex < 0 -> {
                                 requestFocusTarget(targets.first())
                                 true
                             }
                             currentIndex < targets.lastIndex -> {
-                                moveTarget(1)
+                                requestFocusTarget(targets[currentIndex + 1])
                                 true
                             }
                             listState.canScrollForward -> {
@@ -414,6 +423,8 @@ fun TvSeasonDetailScreen(
                 listFocus = listFocus,
                 onTargetFocused = { id ->
                     focusedTarget = id
+                    val index = episodeIds.indexOf(id)
+                    if (index >= 0) prefetch(index, 2)
                     if (pendingFocusTarget == id) pendingFocusTarget = null
                     navigationScope?.state?.clearPendingContentRestore()
                 },

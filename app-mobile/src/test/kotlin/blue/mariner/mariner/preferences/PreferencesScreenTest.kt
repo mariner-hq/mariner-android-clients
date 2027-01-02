@@ -72,6 +72,42 @@ class PreferencesScreenTest {
     }
 
     @Test
+    fun `playback percentages commit bounded integers and audio offers source default`() {
+        val state = PreferencesState(
+            loaded = true,
+            preferences = listOf(
+                preferenceRecord(PreferenceKeys.SAVE_PERCENT, JsonPrimitive(5), kind = "int"),
+                preferenceRecord(
+                    PreferenceKeys.COMPLETION_PERCENT,
+                    JsonPrimitive(95),
+                    kind = "int",
+                    min = 75,
+                    max = 99
+                ),
+                preferenceRecord(PreferenceKeys.PREFERRED_AUDIO_LANGUAGE, kind = "language")
+            )
+        )
+        val changes = mutableMapOf<String, Long>()
+        var audio = ""
+        setScreen(
+            state = { mappedPreferences(context, state) },
+            onNumberChange = { key, value -> changes[key] = value },
+            onStringChange = { _, value -> audio = value }
+        )
+        composeRule.onNodeWithText("5%").assertIsDisplayed()
+        composeRule.onNodeWithText("95%").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Start saving progress at")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(1f) }
+        composeRule.onNodeWithContentDescription("Mark as watched at")
+            .performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        assertEquals(25L, changes[PreferenceKeys.SAVE_PERCENT])
+        assertEquals(75L, changes[PreferenceKeys.COMPLETION_PERCENT])
+        composeRule.onNodeWithText("Source default").performClick()
+        composeRule.onNodeWithText("French").performClick()
+        assertEquals("fr", audio)
+    }
+
+    @Test
     fun `loading error retry and empty states are honest and accessible`() {
         var state by mutableStateOf(PreferencesUiState(loading = true))
         var retries = 0

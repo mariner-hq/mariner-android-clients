@@ -12,7 +12,9 @@ import blue.mariner.mariner.core.api.SearchResponse
 import blue.mariner.mariner.core.api.SeasonDetail
 import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
+import blue.mariner.mariner.core.playback.PlaybackMarkersResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackProgressGateway
 
 /**
@@ -50,13 +52,18 @@ interface TvGateway : PlaybackProgressGateway {
 
     suspend fun technicalInfo(itemId: String): TechnicalInfoResponse
 
+    suspend fun playbackProfile(): PlaybackProfile
+
+    suspend fun markers(itemId: String): PlaybackMarkersResponse
+
     suspend fun startHlsSession(
         itemId: String,
         startSeconds: Double? = null,
         clientSessionId: String? = null,
         subtitleTrackId: String? = null,
         hdr: Boolean? = null,
-        playbackSync: Boolean = false
+        playbackSync: Boolean = false,
+        audioIndex: Long? = null
     ): HlsSessionResponse
 
     suspend fun endHlsSession(sessionId: String, clientSessionId: String? = null)

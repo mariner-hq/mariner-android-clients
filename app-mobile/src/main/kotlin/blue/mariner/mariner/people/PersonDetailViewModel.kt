@@ -69,13 +69,11 @@ class PersonDetailViewModel @Inject constructor(
         if (currentId != null) credits.load()
     }
 
+    override fun onSessionChanged() = credits.reset()
+
     fun load(personId: String, name: String) {
         if (personId.isBlank()) return
-        if (personId == currentId &&
-            mutableState.value.presentation != PersonDetailPresentation.Failed
-        ) {
-            return
-        }
+        if (personId == currentId) return credits.resume()
         val isNewPerson = personId != currentId
         if (isNewPerson) {
             filterController.reset()
@@ -104,7 +102,13 @@ class PersonDetailViewModel @Inject constructor(
         startPerson(personId)
     }
 
-    fun retryCredits() = reloadQuery()
+    fun retryCredits() {
+        if ((mutableState.value.credits as? BrowseState.Loaded)?.refreshError != null) {
+            credits.refresh()
+        } else {
+            reloadQuery()
+        }
+    }
 
     fun loadMoreCredits() = credits.append()
 

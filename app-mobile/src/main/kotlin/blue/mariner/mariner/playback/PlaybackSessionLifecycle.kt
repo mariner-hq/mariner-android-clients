@@ -43,8 +43,7 @@ internal fun PlaybackSessionController.requestCurrentProgressSave(
 ) {
     val itemId = currentItemId ?: return
     val durationMs = durationOverrideMs ?: currentDurationMs()
-    val positionMs = positionOverrideMs ?: lifecycle.parked?.positionMs
-        ?: timeline.absolutePositionMs()
+    val positionMs = positionOverrideMs ?: currentPositionMs()
     val operation = generation
     progressSync.save(
         scope = scope,
@@ -54,6 +53,7 @@ internal fun PlaybackSessionController.requestCurrentProgressSave(
         trigger = trigger,
         isOperationCurrent = { operation == generation },
         account = observedAccount ?: return,
-        local = localPlayback
+        local = localPlayback,
+        profile = preferences.profile
     )
 }

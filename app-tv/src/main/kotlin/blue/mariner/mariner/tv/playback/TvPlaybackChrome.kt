@@ -123,7 +123,8 @@ internal fun TvPlaybackStatus(
     phase: TvPlaybackUiPhase,
     replayFocus: FocusRequester,
     onReplay: () -> Unit,
-    onRetry: () -> Unit
+    onRetry: () -> Unit,
+    nextUp: @Composable () -> Unit
 ) {
     val panel = Modifier.widthIn(max = MarinerSpacing.maxContentWidth)
         .background(MarinerPalette.SurfaceContainerLow, RoundedCornerShape(MarinerRadius.large))
@@ -164,6 +165,7 @@ internal fun TvPlaybackStatus(
                 onClick = onReplay,
                 modifier = Modifier.focusRequester(replayFocus)
             )
+            nextUp()
         }
         is TvPlaybackUiPhase.Failed -> TvErrorState(
             modifier = panel,

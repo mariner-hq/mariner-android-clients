@@ -11,6 +11,7 @@ import blue.mariner.mariner.language.AppLocaleApplier
 import blue.mariner.mariner.language.AppLocaleController
 import blue.mariner.mariner.language.SessionLocaleBootProvider
 import blue.mariner.mariner.preferences.PlaybackPreferencesSource
+import blue.mariner.mariner.preferences.PlaybackProfileCache
 import blue.mariner.mariner.preferences.PreferencesRepository
 import blue.mariner.mariner.preferences.PreferencesStore
 import blue.mariner.mariner.realtime.ViewerInvalidationBus
@@ -32,6 +33,7 @@ object PreferencesModule {
     @Provides
     @Singleton
     fun providePreferencesRepository(
+        @ApplicationContext context: Context,
         accountGateway: AccountGateway,
         sessionGateway: SessionGateway,
         errorMessages: MarinerErrorMessages,
@@ -41,6 +43,7 @@ object PreferencesModule {
         sessionGateway = sessionGateway,
         errorMessages = errorMessages,
         invalidations = invalidations,
+        cache = PlaybackProfileCache(context),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     )
 

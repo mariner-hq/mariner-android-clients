@@ -25,5 +25,9 @@ data class TechnicalInfoResponse(
     @SerialName("audio_tracks")
     val audioTracks: List<AudioTrackResponse> = emptyList(),
     @SerialName("subtitle_tracks")
-    val subtitleTracks: List<SubtitleTrackResponse> = emptyList()
+    val subtitleTracks: List<SubtitleTrackResponse> = emptyList(),
+    @SerialName("preferred_audio_index")
+    val preferredAudioIndex: Long? = null,
+    @SerialName("hls_audio_selection")
+    val hlsAudioSelection: Boolean = false
 )

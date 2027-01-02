@@ -10,6 +10,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,7 +35,10 @@ import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.DiscoveryQueryBar
 import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingPagination
+import blue.mariner.mariner.discovery.canAutoAppend
 import blue.mariner.mariner.discovery.dedupeKey
+import blue.mariner.mariner.discovery.footerAnchor
 import blue.mariner.mariner.discovery.initialsFor
 import blue.mariner.mariner.discovery.mediaColumns
 import blue.mariner.mariner.discovery.openEntry
@@ -62,7 +66,12 @@ internal fun PersonDetailContent(
     val layout = state.query.layout
     val accessibleGrid = layout == DiscoveryLayout.Grid &&
         BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
+    val grid = rememberLazyGridState()
+    (state.credits as? BrowseState.Loaded)?.let {
+        ListingPagination(it.canAutoAppend, it.nextOffset, onLoadMoreCredits, grid::footerAnchor)
+    }
     LazyVerticalGrid(
+        state = grid,
         columns = if (accessibleGrid) GridCells.Fixed(1) else layout.mediaColumns(),
         modifier = modifier,
         contentPadding = PaddingValues(MarinerSpacing.lg),
@@ -149,6 +158,15 @@ internal fun PersonDetailContent(
                 }
             }
             is BrowseState.Loaded -> {
+                credits.refreshError?.let { message ->
+                    item(span = { GridItemSpan(maxLineSpan) }) {
+                        MarinerInlineError(
+                            message = message,
+                            retryText = stringResource(R.string.people_detailCreditsRetry),
+                            onRetry = onRetryCredits
+                        )
+                    }
+                }
                 if (credits.entries.isEmpty()) {
                     item(span = { GridItemSpan(maxLineSpan) }) {
                         if (state.hasCreditFilters) {
@@ -199,6 +217,7 @@ internal fun PersonDetailContent(
                         ListingFooter(
                             hasMore = credits.hasMore,
                             isLoadingMore = credits.isLoadingMore,
+                            isRefreshing = credits.isRefreshing,
                             loadMoreError = credits.loadMoreError,
                             endLabel = stringResource(R.string.people_detailEndOfList),
                             onLoadMore = onLoadMoreCredits

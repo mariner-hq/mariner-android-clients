@@ -3,6 +3,7 @@ package blue.mariner.mariner.discovery
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.PaginatedLibraryEntries
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
@@ -12,10 +13,72 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowSystemClock
 
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 internal class BrowseRequestLifecycleTest : BrowseViewModelFixture() {
+    @Test
+    fun `repeated cursor falls back to offset and rejects unexpected server positions`() = runTest {
+        discovery.browseHandler = { request ->
+            when {
+                request.offset == 0L -> firstPage.copy(total = 10, nextCursor = "again")
+                request.cursor == "again" -> secondPage.copy(total = 10, nextCursor = "again")
+                else -> secondPage.copy(offset = 7)
+            }
+        }
+        loadMovies()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        assertEquals(3L, discovery.browseRequests.last().offset)
+        val retained = viewModel.uiState.value.state as BrowseState.Loaded
+        assertEquals(3L, retained.nextOffset)
+        assertTrue(retained.loadMoreError != null)
+    }
+
+    @Test
+    fun `stale Back rebuilds loaded pages atomically with new cursors and removes old rows`() =
+        runTest {
+            serveMoviesByOffset()
+            loadMovies()
+            advanceUntilIdle()
+            viewModel.loadMore()
+            advanceUntilIdle()
+            loadMovies()
+            advanceUntilIdle()
+            assertEquals(2, discovery.browseRequests.size)
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(61))
+            var fail = true
+            discovery.browseHandler = { request ->
+                when (request.cursor) {
+                    null -> firstPage.copy(
+                        items = listOf(sampleMediaEntry(id = "new")),
+                        nextCursor = "fresh"
+                    )
+                    "fresh" -> if (fail) throw MarinerError.Server(500) else secondPage
+                    else -> error("Unexpected cursor")
+                }
+            }
+            loadMovies()
+            advanceUntilIdle()
+            val retained = viewModel.uiState.value.state as BrowseState.Loaded
+            assertEquals(listOf("m1", "m2", "m3"), retained.entries.map { it.id })
+            assertTrue(retained.refreshError != null)
+            loadMovies()
+            advanceUntilIdle()
+            assertEquals(4, discovery.browseRequests.size)
+            fail = false
+            viewModel.refresh()
+            advanceUntilIdle()
+            val updated = viewModel.uiState.value.state as BrowseState.Loaded
+            assertEquals(listOf("new", "m3"), updated.entries.map { it.id })
+            assertFalse(updated.hasMore)
+            assertEquals(6, discovery.browseRequests.size)
+        }
+
     @Test
     fun `large library first load stays bounded to one page until more is requested`() = runTest {
         discovery.browseHandler = {

@@ -54,14 +54,13 @@ internal class PlaybackHlsLauncher(
         var retryIndex = 0
         while (true) {
             if (!isCurrent()) throw PlaybackAttemptException.Superseded()
-            val hdr = hlsPlan.requestHdr.takeIf { it }
             val reconciled = withContext(NonCancellable) {
                 reconcilePendingReaders(
                     playbackSync = playbackSync,
                     itemId = itemId,
                     startSeconds = startSeconds,
                     subtitleTrackId = subtitleTrackId,
-                    hdr = hdr,
+                    plan = hlsPlan,
                     isCurrent = isCurrent,
                     excludeClientSessionId = clientSessionId,
                     includeInFlight = retryIndex > 0
@@ -79,7 +78,7 @@ internal class PlaybackHlsLauncher(
                             startSeconds = startSeconds,
                             clientSessionId = clientSessionId,
                             subtitleTrackId = subtitleTrackId,
-                            hdr = hdr
+                            plan = hlsPlan
                         )
                         val start = awaitStartWithTimeout(
                             deferred = deferred,
@@ -169,7 +168,7 @@ internal class PlaybackHlsLauncher(
         startSeconds: Double,
         clientSessionId: String,
         subtitleTrackId: String?,
-        hdr: Boolean?
+        plan: PlaybackPlan
     ): Deferred<PlaybackHlsSessionStart> =
         requestScope.async(Dispatchers.Default, start = CoroutineStart.UNDISPATCHED) {
             gateway.startHlsSessionOwned(
@@ -177,7 +176,8 @@ internal class PlaybackHlsLauncher(
                 startSeconds = startSeconds,
                 clientSessionId = clientSessionId,
                 subtitleTrackId = subtitleTrackId,
-                hdr = hdr,
+                hdr = plan.requestHdr.takeIf { it },
+                audioIndex = plan.audioIndex,
                 playbackSync = playbackSync
             )
         }
@@ -204,7 +204,7 @@ internal class PlaybackHlsLauncher(
         itemId: String,
         startSeconds: Double,
         subtitleTrackId: String?,
-        hdr: Boolean?,
+        plan: PlaybackPlan,
         isCurrent: () -> Boolean,
         excludeClientSessionId: String,
         includeInFlight: Boolean
@@ -268,7 +268,7 @@ internal class PlaybackHlsLauncher(
                         startSeconds = startSeconds,
                         clientSessionId = entry.clientSessionId,
                         subtitleTrackId = subtitleTrackId,
-                        hdr = hdr
+                        plan = plan
                     )
                     val start = try {
                         awaitStartWithTimeout(deferred, remaining)

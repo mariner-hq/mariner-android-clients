@@ -9,6 +9,7 @@ import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.awaitState
 import blue.mariner.mariner.discovery.testSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,6 +22,33 @@ import org.robolectric.RobolectricTestRunner
 @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 internal class FavoritesViewModelTest : FavoritesViewModelFixture() {
+    @Test
+    fun `Back reuses loaded pages until a confirmed detail write invalidates them`() = runTest {
+        breadth.browseFavoritesHandler = { request ->
+            val item = if (request.offset == 0L) arrival else dune
+            PaginatedMediaItems(items = listOf(item), total = 2)
+        }
+        viewModel.load()
+        advanceUntilIdle()
+        viewModel.loadMore()
+        advanceUntilIdle()
+        viewModel.setLayout(DiscoveryLayout.Grid)
+        viewModel.load()
+        advanceUntilIdle()
+        assertEquals(2, breadth.browseFavoritesCalls.size)
+        assertEquals(2, (viewModel.uiState.value.state as BrowseState.Loaded).entries.size)
+
+        breadth.removeFavoriteHandler = {}
+        breadth.removeFavorite("a")
+        breadth.browseFavoritesHandler = { PaginatedMediaItems(items = listOf(dune), total = 1) }
+        viewModel.load()
+        advanceUntilIdle()
+        val state = viewModel.uiState.value
+        assertEquals(DiscoveryLayout.Grid, state.query.layout)
+        assertEquals("b", (state.state as BrowseState.Loaded).entries.single().id)
+        assertEquals(listOf(0L, 1L, 0L), breadth.browseFavoritesCalls.map { it.offset })
+    }
+
     @Test
     fun `loads paged favorites via browse with added_desc default and dedupes pages`() = runTest {
         val firstPageGate = CompletableDeferred<Unit>()

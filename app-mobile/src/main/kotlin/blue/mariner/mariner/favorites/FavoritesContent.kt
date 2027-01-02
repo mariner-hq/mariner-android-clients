@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.LinearProgressIndicator
@@ -41,7 +42,10 @@ import blue.mariner.mariner.discovery.BrowseState
 import blue.mariner.mariner.discovery.DiscoveryLayout
 import blue.mariner.mariner.discovery.DiscoveryMediaRow
 import blue.mariner.mariner.discovery.ListingFooter
+import blue.mariner.mariner.discovery.ListingPagination
+import blue.mariner.mariner.discovery.canAutoAppend
 import blue.mariner.mariner.discovery.entryTitle
+import blue.mariner.mariner.discovery.footerAnchor
 import blue.mariner.mariner.discovery.mediaColumns
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
 
@@ -72,7 +76,11 @@ internal fun FavoritesLoadedContent(
             onClearFilters = onClearFilters
         )
     }
-    if (loaded.entries.isEmpty() && !loaded.isRefreshing && loaded.refreshError == null) {
+    if (loaded.entries.isEmpty() &&
+        !loaded.hasMore &&
+        !loaded.isRefreshing &&
+        loaded.refreshError == null
+    ) {
         Column(
             modifier = modifier
                 .verticalScroll(rememberScrollState())
@@ -114,7 +122,10 @@ internal fun FavoritesLoadedContent(
     val layout = state.query.layout
     val largeText = BrowseLayoutMetrics.usesAccessibleLayout(LocalDensity.current.fontScale)
     val columns = if (largeText) DiscoveryLayout.List.mediaColumns() else layout.mediaColumns()
+    val grid = rememberLazyGridState()
+    ListingPagination(loaded.canAutoAppend, loaded.nextOffset, onLoadMore, grid::footerAnchor)
     LazyVerticalGrid(
+        state = grid,
         columns = columns,
         modifier = modifier,
         contentPadding = PaddingValues(
@@ -208,6 +219,7 @@ internal fun FavoritesLoadedContent(
             ListingFooter(
                 hasMore = loaded.hasMore,
                 isLoadingMore = loaded.isLoadingMore,
+                isRefreshing = loaded.isRefreshing,
                 loadMoreError = loaded.loadMoreError,
                 endLabel = stringResource(R.string.favorites_endOfList),
                 onLoadMore = onLoadMore

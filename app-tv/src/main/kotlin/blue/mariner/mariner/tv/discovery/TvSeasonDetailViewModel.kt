@@ -110,7 +110,7 @@ class TvSeasonDetailViewModel @Inject constructor(
                     ),
                     total = page.total,
                     nextOffset = window.nextOffsetInt,
-                    hasMore = window.hasMore
+                    hasMore = window.hasMore && window.nextOffsetInt > offset
                 )
             }
         )

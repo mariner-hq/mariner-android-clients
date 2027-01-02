@@ -51,6 +51,7 @@ class TvBrowseViewModel @Inject constructor(
     }
 
     fun retryLibraries() {
+        if (mutableState.value.libraries !is TvLibrariesState.Error) return
         started = true
         refreshLibraries()
     }
@@ -58,6 +59,7 @@ class TvBrowseViewModel @Inject constructor(
     fun refreshLibraries() {
         if (sessionGateway.session.value == null) return
         val previous = mutableState.value.libraries as? TvLibrariesState.Loaded
+        if (previous?.isRefreshing == true) return
         fun publish(value: TvLibrariesState) {
             mutableState.update { it.copy(libraries = value) }
         }
@@ -110,6 +112,7 @@ class TvBrowseViewModel @Inject constructor(
     }
 
     fun retryEntries() {
+        if (mutableState.value.entries !is TvEntriesState.Error) return
         val library = mutableState.value.selectedLibrary ?: return
         loadEntries(library)
     }
@@ -117,7 +120,8 @@ class TvBrowseViewModel @Inject constructor(
     fun refreshEntries() {
         val current = mutableState.value
         val library = current.selectedLibrary ?: return
-        loadEntries(library, current.entries as? TvEntriesState.Loaded)
+        val loaded = current.entries as? TvEntriesState.Loaded ?: return
+        if (!loaded.isRefreshing) loadEntries(library, loaded)
     }
 
     fun loadMore() {
@@ -158,11 +162,13 @@ class TvBrowseViewModel @Inject constructor(
                 )
                 val window = page.browsePage(offset)
                 val incoming = page.items.mapNotNull(discoveryMapper::libraryEntry)
+                val advances = window.nextCursor?.let { it != cursor }
+                    ?: (window.nextOffset > offset)
                 TvEntriesState.Loaded(
                     entries = base?.entries.orEmpty().appendDistinctEntries(incoming),
                     total = page.total,
                     nextOffset = window.nextOffset,
-                    hasMore = window.hasMore,
+                    hasMore = window.hasMore && advances,
                     nextCursor = window.nextCursor,
                     refreshError = base?.refreshError
                 )

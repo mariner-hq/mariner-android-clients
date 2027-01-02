@@ -50,6 +50,10 @@ internal class PlaybackEngineEventHandler(
                 }
             }
             PlaybackEngineEvent.Ended -> {
+                if (host.music) {
+                    if (!host.machine.phase.isReady) return
+                    host.advanceMusic = host.lifecycle.playIntent && !host.lifecycle.backgrounded
+                }
                 buffering = false
                 host.lifecycle.setPlayIntent(false)
                 host.machine.apply(PlaybackPhaseEvent.End)
@@ -58,7 +62,7 @@ internal class PlaybackEngineEventHandler(
                     host.cleanupScope,
                     PlaybackProgressTrigger.Final
                 )
-                host.extras.onPlaybackEnded()
+                if (!host.music) host.extras.onPlaybackEnded()
                 host.publishState()
             }
             is PlaybackEngineEvent.Failed -> handleFailure(event)

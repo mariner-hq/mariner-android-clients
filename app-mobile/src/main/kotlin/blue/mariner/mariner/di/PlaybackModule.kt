@@ -14,6 +14,7 @@ import blue.mariner.mariner.playback.PlaybackTicker
 import blue.mariner.mariner.playback.PlaybackTiming
 import blue.mariner.mariner.playback.SessionPlaybackGateway
 import blue.mariner.mariner.playback.TrickplayImageLoader
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import blue.mariner.mariner.session.SessionGateway
 import dagger.Module
 import dagger.Provides
@@ -31,8 +32,10 @@ object PlaybackModule {
     @Singleton
     fun providePlaybackGateway(
         sessionGateway: SessionGateway,
-        offlineDownloadsGateway: OfflineDownloadsGateway
-    ): PlaybackGateway = SessionPlaybackGateway(sessionGateway, offlineDownloadsGateway)
+        offlineDownloadsGateway: OfflineDownloadsGateway,
+        invalidations: ViewerInvalidationBus
+    ): PlaybackGateway =
+        SessionPlaybackGateway(sessionGateway, offlineDownloadsGateway, invalidations)
 
     @Provides
     fun providePlaybackCapabilities(): PlaybackCapabilities = PlaybackCapabilities()

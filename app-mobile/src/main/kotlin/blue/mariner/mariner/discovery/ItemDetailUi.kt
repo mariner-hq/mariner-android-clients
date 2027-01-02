@@ -87,5 +87,16 @@ sealed interface ItemDetailState {
 data class ItemDetailUiState(
     val state: ItemDetailState = ItemDetailState.Loading,
     val party: ItemDetailPartyUi = ItemDetailPartyUi(),
-    val favorite: ItemFavoriteUi = ItemFavoriteUi()
-)
+    val favorite: ItemFavoriteUi = ItemFavoriteUi(),
+    val watched: ItemWatched? = null,
+    val localAction: DetailPlayAction? = null,
+    val restart: Boolean = false
+) {
+    val playAction: DetailPlayAction
+        get() {
+            val saved = watched?.snapshot?.state
+            val action = localAction ?: playAction(saved?.completed, saved?.positionSeconds)
+            if (restart && action == DetailPlayAction.Resume) return DetailPlayAction.Play
+            return action
+        }
+}

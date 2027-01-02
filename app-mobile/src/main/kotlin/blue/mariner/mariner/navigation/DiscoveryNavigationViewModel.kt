@@ -140,6 +140,27 @@ class DiscoveryNavigationViewModel @Inject constructor(
         update(current.copy(tabStacks = current.tabStacks + (tab to nextStack)))
     }
 
+    internal fun minimize(player: DiscoveryDestination.Playback) {
+        if (!checkSession()) return
+        val state = uiState.value
+        if (state.current !== player || state.backStack.size < 2) return
+        update(
+            state.copy(
+                minimized = player,
+                tabStacks = state.tabStacks + (state.selected to state.backStack.dropLast(1))
+            )
+        )
+    }
+
+    internal fun restore(player: DiscoveryDestination.Playback) {
+        if (uiState.value.minimized === player) navigate(player)
+    }
+
+    internal fun closeMini(player: DiscoveryDestination.Playback) {
+        if (!checkSession() || uiState.value.minimized !== player) return
+        update(uiState.value.copy(minimized = null))
+    }
+
     /** Pops the active stack, then returns to Home from a non-Home root. */
     fun back(): Boolean {
         if (!checkSession()) return false
@@ -165,11 +186,15 @@ class DiscoveryNavigationViewModel @Inject constructor(
     fun goHome() {
         if (!checkSession()) return
         val current = mutableState.value
+        val stacks = if (current.current is DiscoveryDestination.Playback) {
+            current.tabStacks + (current.selected to current.backStack.dropLast(1))
+        } else {
+            current.tabStacks
+        }
         update(
             current.copy(
                 selected = PrimaryDestination.Home,
-                tabStacks = current.tabStacks +
-                    (PrimaryDestination.Home to listOf(DiscoveryDestination.Home))
+                tabStacks = stacks + (PrimaryDestination.Home to listOf(DiscoveryDestination.Home))
             )
         )
     }
@@ -214,6 +239,21 @@ class DiscoveryNavigationViewModel @Inject constructor(
         return playedEpisodes.remove(state.currentScopeKey).orEmpty()
     }
 
+    /** Each retained season will refresh only the pages that contain this item. */
+    internal fun progressChanged(itemId: String) {
+        if (!checkSession()) return
+        markPlayed(uiState.value, itemId)
+    }
+
+    private fun markPlayed(state: DiscoveryNavigationState, itemId: String) {
+        PrimaryDestination.entries.forEach { tab ->
+            state.stackFor(tab).filterIsInstance<DiscoveryDestination.SeasonDetail>()
+                .forEach { season ->
+                    playedEpisodes.getOrPut(tab.scopeKeyFor(season)) { mutableSetOf() }.add(itemId)
+                }
+        }
+    }
+
     override fun onCleared() {
         clearDestinationStores()
     }
@@ -226,19 +266,15 @@ class DiscoveryNavigationViewModel @Inject constructor(
     private fun update(requested: DiscoveryNavigationState) {
         val previous = mutableState.value
         if (requested == previous) return
-        val next = requested.reconcileDestinations(previous)
-        // Back and Play next both remove a player. Keep its result through item detail,
-        // but opening subtitles above the player must not count as a return.
-        val player = previous.current as? DiscoveryDestination.Playback
-        if (player != null &&
-            previous.sessionEpoch == next.sessionEpoch &&
-            player !in next.stackFor(previous.selected)
-        ) {
-            next.stackFor(previous.selected).filterIsInstance<DiscoveryDestination.SeasonDetail>()
-                .forEach { season ->
-                    val key = previous.selected.scopeKeyFor(season)
-                    playedEpisodes.getOrPut(key) { mutableSetOf() }.add(player.itemId)
-                }
+        val next = requested.exclusivePlayback().reconcileDestinations(previous)
+        if (previous.sessionEpoch == next.sessionEpoch) {
+            val player = previous.minimized ?: previous.current as? DiscoveryDestination.Playback
+            if (player != null &&
+                player.musicQueue == null &&
+                player.key !in next.allDestinationKeys
+            ) {
+                markPlayed(next, player.itemId)
+            }
         }
         persistState(next, previous)
         mutableState.value = next
@@ -247,14 +283,19 @@ class DiscoveryNavigationViewModel @Inject constructor(
     private fun DiscoveryNavigationState.reconcileDestinations(
         previous: DiscoveryNavigationState
     ): DiscoveryNavigationState {
-        if (sessionEpoch != previous.sessionEpoch || tabStacks === previous.tabStacks) return this
+        if (sessionEpoch != previous.sessionEpoch) return this
+        if (tabStacks === previous.tabStacks && minimized == previous.minimized) return this
+        // A mini close or replacement can leave the active stack unchanged or grow it.
+        // Retire removed owners even then, before another player can be created.
+        val retained = allDestinationKeys
+        retainDestinations(retained)
         val keys = entryKeys.reconcile(
-            saveableKeys,
+            saveableKeys.filterKeys { it in retained },
             previous.stackFor(selected),
             stackFor(selected),
             currentScopeKey,
             { it.key }
-        ) { allDestinationKeys.also(::retainDestinations) }
+        ) { retained }
         return copy(saveableKeys = keys)
     }
 
@@ -271,7 +312,11 @@ class DiscoveryNavigationViewModel @Inject constructor(
             val key = TAB_STACK_PREFIX + tab.key
             val stack = state.stackFor(tab)
             if (previous?.stackFor(tab) !== stack || !savedStateHandle.contains(key)) {
-                savedStateHandle[key] = ArrayList(stack.map(DiscoveryDestinationCodec::encode))
+                // A cold launch returns to Browse without serializing or restarting a queue.
+                val restorable = stack.filterNot {
+                    it is DiscoveryDestination.Playback && it.musicQueue != null
+                }
+                savedStateHandle[key] = ArrayList(restorable.map(DiscoveryDestinationCodec::encode))
             }
         }
     }

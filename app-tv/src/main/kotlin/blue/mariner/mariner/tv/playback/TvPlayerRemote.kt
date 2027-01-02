@@ -21,7 +21,8 @@ internal fun Modifier.tvPlayerRemote(
     state: TvPlaybackUiState,
     controls: TvPlaybackControlsHolder,
     onTogglePlayPause: () -> Unit,
-    onSeek: (Long) -> Unit
+    onSeek: (Long) -> Unit,
+    onRevealUp: () -> Unit
 ): Modifier {
     var pendingRevealKey by remember(controls, state.itemId) { mutableStateOf<Key?>(null) }
     return onPreviewKeyEvent { event ->
@@ -33,6 +34,7 @@ internal fun Modifier.tvPlayerRemote(
         if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
         if (!controls.visible && key.revealsTvPlaybackControlBar()) {
             pendingRevealKey = key
+            if (key == Key.DirectionUp) onRevealUp()
             controls.onInteraction()
             return@onPreviewKeyEvent true
         }

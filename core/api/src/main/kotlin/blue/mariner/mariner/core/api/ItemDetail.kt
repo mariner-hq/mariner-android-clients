@@ -73,5 +73,6 @@ data class ItemDetail(
     @SerialName("favorited")
     val favorited: Boolean = false,
     @SerialName("missing_since")
-    val missingSince: Long? = null
+    val missingSince: Long? = null,
+    val watched: WatchedDetailResponse? = null
 )

@@ -57,6 +57,7 @@ internal abstract class PlaybackScreenFixture {
     protected val selections = mutableListOf<String?>()
     protected val chapterSeeks = mutableListOf<Int>()
     protected val plays = mutableListOf<Pair<String, String>>()
+    protected val episodeActions = mutableListOf<EpisodeIntent>()
 
     protected fun calls(action: Action) = actions.count { it == action }
 
@@ -69,6 +70,7 @@ internal abstract class PlaybackScreenFixture {
     protected fun Screen(state: PlaybackUiState) {
         PlaybackScreen(
             state = state,
+            onEpisode = { episodeActions += it },
             onClose = { actions += Action.Close },
             onRetry = { actions += Action.Retry },
             onTogglePlayPause = { actions += Action.Toggle },

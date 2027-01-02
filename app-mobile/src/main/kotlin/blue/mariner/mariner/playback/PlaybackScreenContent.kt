@@ -52,14 +52,15 @@ internal fun PlaybackScreenContent(
     touchExplorationEnabled: Boolean,
     modifier: Modifier = Modifier,
     playerSurface: @Composable (Modifier) -> Unit = { surfaceModifier -> Box(surfaceModifier) },
-    videoBounds: Rect? = null
+    videoBounds: Rect? = null,
+    inPictureInPicture: Boolean = false
 ) {
     val media = playbackMediaColors()
     PlaybackScopedSystemBars(backdrop = media.backdrop)
     val focusManager = LocalFocusManager.current
     val session = remember(controls) { PlaybackControlsSession(controls) }
     var panel by rememberSaveable(state.itemId) { mutableStateOf<PlayerPanel?>(null) }
-    val showSettings = panel != null
+    val showSettings = panel != null || state.episodes.open
     var topChromeHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
     var bottomChromeHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
     var hiddenSkipHeightPx by remember(state.itemId) { mutableIntStateOf(0) }
@@ -69,11 +70,19 @@ internal fun PlaybackScreenContent(
         (state.phase == PlaybackUiPhase.Ready || state.phase == PlaybackUiPhase.Buffering)
 
     val closeSettings: () -> Unit = {
+        if (state.episodes.open) callbacks.onEpisode(EpisodeIntent.Close)
         panel = null
         focusManager.clearFocus()
         controls.onInteraction()
     }
     val actions = remember(callbacks, controls) { callbacks.withTransportActivity(controls) }
+    LaunchedEffect(state.phase) {
+        if ((state.phase is PlaybackUiPhase.Failed && showSettings) ||
+            (state.phase == PlaybackUiPhase.Ended && state.episodes.open)
+        ) {
+            closeSettings()
+        }
+    }
 
     BackHandler(enabled = showSettings, onBack = closeSettings)
     PlaybackControlsLifecycle(
@@ -108,6 +117,7 @@ internal fun PlaybackScreenContent(
 
     val autoHideEligible = state.phase == PlaybackUiPhase.Ready &&
         state.isPlaying &&
+        !inPictureInPicture &&
         !showSettings &&
         state.resumePrompt == null
     PlaybackControlsIdleEffect(
@@ -126,16 +136,18 @@ internal fun PlaybackScreenContent(
     var overlayHasFocus by remember(state.itemId) { mutableStateOf(false) }
     val overlayAcceptsFocus = !controlsVisible ||
         (session.input.hasKeyboardHold && overlayHasFocus)
-    PlaybackControlsFocusEffects(
-        session = session,
-        controlsVisible = controlsVisible,
-        showSettings = showSettings,
-        active = active,
-        rootHasFocus = rootHasFocus,
-        overlayHasFocus = overlayHasFocus,
-        revealFocusRequester = revealFocusRequester,
-        playPauseFocusRequester = playPauseFocusRequester
-    )
+    if (!inPictureInPicture) {
+        PlaybackControlsFocusEffects(
+            session = session,
+            controlsVisible = controlsVisible,
+            showSettings = showSettings,
+            active = active,
+            rootHasFocus = rootHasFocus,
+            overlayHasFocus = overlayHasFocus,
+            revealFocusRequester = revealFocusRequester,
+            playPauseFocusRequester = playPauseFocusRequester
+        )
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -191,6 +203,12 @@ internal fun PlaybackScreenContent(
             controlSubtitleBottomPadding
         }
         playerSurface(Modifier.matchParentSize())
+        if (inPictureInPicture) {
+            Box(Modifier.matchParentSize(), contentAlignment = Alignment.BottomCenter) {
+                PlaybackSubtitleOverlay(state.extras.subtitleOverlayText, compact = true)
+            }
+            return@BoxWithConstraints
+        }
         Box(
             modifier = Modifier
                 .matchParentSize()
@@ -296,7 +314,12 @@ internal fun PlaybackScreenContent(
             }
             PlaybackTopChrome(
                 state = state,
+                onEpisode = actions.onEpisode.takeIf { active && !state.isLocal },
                 onClose = callbacks.onClose,
+                onMinimize = callbacks.onMinimize.takeIf { active && !showSettings },
+                onPictureInPicture = callbacks.onPictureInPicture.takeIf {
+                    state.canPinVideo() && !showSettings
+                },
                 onOpenSettings = {
                     panel = PlayerPanel.Settings
                     focusManager.clearFocus()
@@ -361,7 +384,9 @@ internal fun PlaybackScreenContent(
                 )
             }
         }
-        if (showSettings) {
+        if (state.episodes.open) {
+            PlaybackEpisodeSheet(state.episodes, actions.onEpisode, closeSettings)
+        } else if (showSettings) {
             PlaybackSettingsSheet(
                 onNativeOption = callbacks.onNativeOption,
                 state = state,

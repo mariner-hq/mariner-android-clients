@@ -16,6 +16,30 @@ import org.junit.Test
 
 class SessionDiscoveryGatewayTest {
     @Test
+    fun `checking watched status uses GET without registering a playback launch`() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse.Builder()
+                    .body(
+                        """{"version":1,"viewer_id":"user-1","revision":0,"state":null,
+                            "outcome":"current","transport_read_only":true}"""
+                    )
+                    .build()
+            )
+            server.start()
+            val gateway = SessionDiscoveryGateway(
+                FakeSessionGateway().apply {
+                    client = MarinerApiClient(baseUrl = server.url("/").toString().trimEnd('/'))
+                }
+            )
+            assertEquals(0L, gateway.watchedSnapshot("item-1")?.revision)
+            val request = server.takeRequest()
+            assertEquals("GET", request.method)
+            assertEquals("/api/v1/items/item-1/playback-sync", request.target)
+        }
+    }
+
+    @Test
     fun `every discovery call throws typed unauthorized when there is no authenticated client`() =
         runTest {
             val gateway = SessionDiscoveryGateway(FakeSessionGateway(initialSession = null))

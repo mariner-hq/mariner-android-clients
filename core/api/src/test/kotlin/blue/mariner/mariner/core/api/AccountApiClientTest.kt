@@ -12,6 +12,16 @@ import org.junit.Test
 
 class AccountApiClientTest {
     @Test
+    fun `activity uses scoped pagination and ignores private event data`() = apiTest {
+        server.enqueue(jsonResponse(200, fixture("ActivityFeedResponse")))
+        val result = client.activityFeed(1)
+        val request = server.expectRequest("GET", "/api/v1/activity-feed?page=1&per_page=20")
+        request.assertAuthenticated()
+        assertEquals("stream.started", result.items.single().eventName)
+        assertFalse(result.toString().contains("stream.started"))
+    }
+
+    @Test
     fun `update profile sends name and nullable avatar and decodes the profile`() = apiTest {
         server.enqueue(jsonResponse(200, fixture("UserProfile")))
         server.enqueue(jsonResponse(200, fixture("UserProfile")))

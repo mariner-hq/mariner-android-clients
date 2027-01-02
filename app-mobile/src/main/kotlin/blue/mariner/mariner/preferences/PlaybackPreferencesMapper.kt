@@ -3,6 +3,7 @@ package blue.mariner.mariner.preferences
 import blue.mariner.mariner.core.playback.PlaybackHomeOrdering
 import blue.mariner.mariner.core.playback.PlaybackOnFinishBehaviour
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackResumeBehaviour
 import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
 
@@ -13,8 +14,13 @@ import blue.mariner.mariner.core.playback.PlaybackSubtitlePreferenceMode
  * values.
  */
 object PlaybackPreferencesMapper {
-    fun from(records: List<PreferenceRecord>): PlaybackPreferences {
-        var preferences = PlaybackPreferences()
+    fun from(
+        records: List<PreferenceRecord>,
+        confirmed: List<PreferenceRecord> = records
+    ): PlaybackPreferences {
+        // An optimistic slider drag must never commit a premature finish to Room.
+        val profile = PlaybackProfile.from { key -> confirmed.firstOrNull { it.key == key }?.value }
+        var preferences = PlaybackPreferences(profile = profile)
         for (record in records) {
             when (record.key) {
                 PreferenceKeys.AUTOPLAY_NEXT -> PreferenceJson.bool(record.value)?.let {

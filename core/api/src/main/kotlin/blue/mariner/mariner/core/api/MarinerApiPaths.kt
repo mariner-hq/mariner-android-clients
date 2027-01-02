@@ -2,6 +2,10 @@ package blue.mariner.mariner.core.api
 
 internal object MarinerApiPaths {
     const val LOGIN = "api/v1/auth/login"
+    const val DEVICE_START = "api/v1/auth/device/start"
+    const val DEVICE_POLL = "api/v1/auth/device/poll"
+    const val DEVICE_APPROVE = "api/v1/auth/device/approve"
+    const val PREVIOUS_EPISODE = "api/v1/items/{id}/previous-episode"
     const val ME = "api/v1/auth/me"
     const val HOME = "api/v1/home"
     const val LOGOUT = "api/v1/auth/logout"
@@ -14,6 +18,7 @@ internal object MarinerApiPaths {
     const val TECHNICAL_INFO = "api/v1/items/{id}/technical-info"
     const val PLAYBACK_STATE = "api/v1/items/{id}/playback-state"
     const val PLAYBACK_SYNC = "api/v1/items/{id}/playback-sync"
+    const val PLAYBACK_SNAPSHOTS = "api/v1/playback-sync/snapshots"
     const val STREAM = "api/v1/items/{id}/stream"
     const val HLS = "api/v1/items/{id}/hls"
     const val HLS_SESSION = "api/v1/hls/{session_id}"
@@ -72,6 +77,7 @@ internal object MarinerApiPaths {
     const val ME_SESSIONS = "api/v1/me/sessions"
     const val ME_SESSION = "api/v1/me/sessions/{id}"
     const val ME_STATS = "api/v1/me/stats"
+    const val ACTIVITY_FEED = "api/v1/activity-feed"
     const val LOCALE_BOOT = "api/v1/locale/boot.js"
     const val THEMES = "api/v1/themes"
     const val ME_THEME = "api/v1/me/theme"

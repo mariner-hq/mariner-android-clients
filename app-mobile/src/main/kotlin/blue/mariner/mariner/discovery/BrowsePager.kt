@@ -2,14 +2,15 @@ package blue.mariner.mariner.discovery
 
 import blue.mariner.mariner.core.api.ListingPage
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.MusicTrack
 import blue.mariner.mariner.error.MarinerErrorMessages
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.launch
 
 internal data class BrowsePage(
     val entries: List<DiscoveryEntryUi>,
     val total: Long,
-    val progress: ListingPage
+    val progress: ListingPage,
+    val musicTracks: List<MusicTrack> = emptyList()
 )
 
 /** One replaceable request. A refresh supersedes an append but retains its retry cursor. */
@@ -24,13 +25,31 @@ internal class BrowsePager(
     private val fetch: suspend (cursor: String?, offset: Long) -> BrowsePage
 ) {
     private var request: Job? = null
+    val isLoading: Boolean get() = request?.isActive == true
+    private val window = ListingWindow(BrowseState.Loaded::hasMore)
+    private var cursors = mutableSetOf<String>()
 
     fun cancel() {
         request?.cancel()
         request = null
     }
 
-    fun load() = start(null, append = false)
+    fun reset() {
+        cancel()
+        cursors.clear()
+    }
+
+    fun load() {
+        reset()
+        start(null, append = false)
+    }
+
+    fun resume(invalidated: Boolean = false) {
+        val current = state() as? BrowseState.Loaded ?: return
+        if (invalidated) return start(current, append = false)
+        if (current.isRefreshing || current.refreshError != null) return
+        if (window.stale && !current.isLoadingMore && current.loadMoreError == null) refresh()
+    }
 
     fun refresh() {
         val current = state() as? BrowseState.Loaded
@@ -55,20 +74,29 @@ internal class BrowsePager(
         publish(pending ?: BrowseState.Loading)
         request = requests.launch { isCurrent ->
             try {
-                val page = fetch(previous?.nextCursor, previous?.nextOffset ?: 0L)
-                if (!isCurrent()) return@launch
-                publish(
+                val seen = if (append) cursors else mutableSetOf()
+                val result = window.read(requests, previous, current != null && !append) { prefix ->
+                    val offset = prefix?.nextOffset ?: 0L
+                    val page = fetch(prefix?.nextCursor, offset)
+                    requests.ensureCurrent()
+                    val progress = page.progress
+                    if (prefix?.nextCursor == null) progress.requireOffset(offset)
+                    val cursor = progress.nextCursor?.takeIf { seen.add(it) }
                     BrowseState.Loaded(
-                        entries = previous?.entries?.appendDistinctEntries(page.entries)
+                        entries = prefix?.entries?.appendDistinctEntries(page.entries)
                             ?: page.entries.firstDistinctEntries(),
+                        musicTracks = prefix?.musicTracks.orEmpty() + page.musicTracks,
                         total = page.total,
-                        nextOffset = page.progress.nextOffset,
-                        hasMore = page.progress.hasMore,
-                        offset = page.progress.offset,
-                        nextCursor = page.progress.nextCursor,
+                        nextOffset = progress.nextOffset,
+                        hasMore = progress.hasMore &&
+                            (cursor != null || progress.nextOffset < page.total),
+                        offset = progress.offset,
+                        nextCursor = cursor,
                         refreshError = previous?.refreshError
                     )
-                )
+                }
+                cursors = seen
+                publish(result)
             } catch (error: MarinerError) {
                 if (!isCurrent()) return@launch
                 if (error is MarinerError.Unauthorized) {

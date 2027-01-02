@@ -23,6 +23,7 @@ object OfflineDownloadLocalErrorCodes {
     const val PURGE_PENDING = "purge_pending"
     const val ACCOUNT_MISMATCH = "account_mismatch"
     const val DOWNLOAD_NOT_FOUND = "download_not_found"
+    const val DOWNLOAD_LIST_CHANGED = "download_list_changed"
     const val SERVER_NOT_READY = "server_not_ready"
     const val INVALID_LOCAL_STATE = "invalid_local_state"
 }

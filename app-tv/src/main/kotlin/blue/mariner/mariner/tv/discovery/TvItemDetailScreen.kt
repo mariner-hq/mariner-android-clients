@@ -1,5 +1,6 @@
 package blue.mariner.mariner.tv.discovery
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,8 +25,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.MarinerIcon
@@ -34,6 +39,7 @@ import blue.mariner.mariner.tv.R
 import blue.mariner.mariner.tv.components.TvErrorState
 import blue.mariner.mariner.tv.components.TvLoadingState
 import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
+import blue.mariner.mariner.tv.playback.formatPlaybackTime
 
 @Composable
 fun TvItemDetailRoute(
@@ -48,7 +54,8 @@ fun TvItemDetailRoute(
         state = state,
         onBack = onBack,
         onRetry = viewModel::retry,
-        onPlay = onPlay
+        onPlay = onPlay,
+        onWatched = viewModel::changeWatched
     )
 }
 
@@ -58,7 +65,8 @@ fun TvItemDetailScreen(
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onPlay: (itemId: String, title: String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onWatched: ((TvWatchedState) -> Unit)? = null
 ) {
     val backFocus = remember { FocusRequester() }
     val playFocus = remember { FocusRequester() }
@@ -152,7 +160,8 @@ fun TvItemDetailScreen(
                     }
                     true
                 }
-                Key.DirectionLeft, Key.DirectionRight -> navigationScope == null
+                Key.DirectionLeft, Key.DirectionRight ->
+                    navigationScope == null && (detail.watched == null || onWatched == null)
                 else -> false
             }
         }
@@ -189,6 +198,7 @@ fun TvItemDetailScreen(
                 readingFocused = readingFocused,
                 onReadingFocusChanged = { readingFocused = it },
                 onPlay = onPlay,
+                onWatched = onWatched,
                 fallbackFocus = backFocus
             )
         }
@@ -218,6 +228,7 @@ private fun ItemDetailLoaded(
     readingFocused: Boolean,
     onReadingFocusChanged: (Boolean) -> Unit,
     onPlay: (itemId: String, title: String) -> Unit,
+    onWatched: ((TvWatchedState) -> Unit)?,
     fallbackFocus: FocusRequester
 ) {
     val readingLabel = stringResource(R.string.tvDetail_readingArea)
@@ -264,7 +275,8 @@ private fun ItemDetailLoaded(
                     playFocus = playFocus,
                     overview = overview.takeUnless { overviewOverflowed },
                     onOverviewOverflow = { overviewOverflowed = it },
-                    onPlay = onPlay
+                    onPlay = onPlay,
+                    onWatched = onWatched
                 )
             }
         }
@@ -278,7 +290,8 @@ private fun ItemDetailHero(
     playFocus: FocusRequester,
     overview: String?,
     onOverviewOverflow: (Boolean) -> Unit,
-    onPlay: (itemId: String, title: String) -> Unit
+    onPlay: (itemId: String, title: String) -> Unit,
+    onWatched: ((TvWatchedState) -> Unit)?
 ) {
     val metrics = frame.layout
     val separator = stringResource(R.string.tvCommon_listSeparator)
@@ -295,8 +308,18 @@ private fun ItemDetailHero(
     val eyebrow = detail.episodeNumber?.let {
         stringResource(R.string.tvDetail_episodeNumber, it)
     }
-    val playLabel = stringResource(R.string.tvDetail_play)
-    val playDescription = stringResource(R.string.tvDetail_playDescription, detail.title)
+    val watched = detail.watched
+    val resumeMs = watched?.takeUnless { it.needsRead || it.busy }?.resumeMs ?: 0L
+    val resume = resumeMs > 0
+    val playLabel = stringResource(if (resume) R.string.tvHome_resume else R.string.tvDetail_play)
+    val playDescription = stringResource(
+        if (resume) R.string.tvHome_resumeItem else R.string.tvDetail_playDescription,
+        detail.title
+    )
+    val watchFocus = remember { FocusRequester() }
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val forward = if (rtl) Key.DirectionLeft else Key.DirectionRight
+    val backward = if (rtl) Key.DirectionRight else Key.DirectionLeft
     TvDetailHeroStage(
         frame = frame,
         posterPath = detail.posterPath,
@@ -313,7 +336,15 @@ private fun ItemDetailHero(
             } else {
                 null
             },
-            metadataLine = metadataLine,
+            metadataLine = if (resume) {
+                val saved = stringResource(
+                    R.string.tvDetail_savedPosition,
+                    formatPlaybackTime(resumeMs)
+                )
+                listOfNotNull(saved, metadataLine).joinToString(separator)
+            } else {
+                metadataLine
+            },
             genres = detail.genres,
             overview = overview,
             onOverviewOverflow = onOverviewOverflow,
@@ -327,6 +358,7 @@ private fun ItemDetailHero(
                 )
             }
             Row(
+                horizontalArrangement = Arrangement.spacedBy(MarinerSpacing.md),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(top = metrics.actionTopGap)
@@ -337,12 +369,45 @@ private fun ItemDetailHero(
                     metrics = metrics,
                     modifier = Modifier
                         .focusRequester(playFocus)
+                        .onPreviewKeyEvent {
+                            watched != null &&
+                                onWatched != null &&
+                                it.type == KeyEventType.KeyDown &&
+                                it.key == forward &&
+                                watchFocus.requestFocus()
+                        }
                         .testTag(TV_DETAIL_PLAY_TEST_TAG),
                     enabled = !detail.missing,
                     primary = true,
                     icon = MarinerIcon.Play,
                     onClickLabel = playDescription
                 )
+                if (watched != null && onWatched != null) {
+                    val label = when {
+                        watched.busy -> R.string.tvCommon_loading
+                        watched.needsRead || watched.uncertain != null -> R.string.tvCommon_retry
+                        watched.completed -> R.string.tvDetail_markUnwatched
+                        else -> R.string.tvDetail_markWatched
+                    }
+                    // Keep the focus node attached through saves and read-only retries.
+                    TvDetailActionButton(
+                        text = stringResource(label),
+                        onClick = { if (!watched.busy) onWatched(watched) },
+                        metrics = metrics,
+                        primary = false,
+                        modifier = Modifier
+                            .focusRequester(watchFocus)
+                            .semantics { if (watched.busy) disabled() }
+                            .onPreviewKeyEvent {
+                                it.type == KeyEventType.KeyDown &&
+                                    it.key == backward &&
+                                    playFocus.requestFocus()
+                            }
+                    )
+                }
+            }
+            if (watched?.failed == true) {
+                TvDetailInlineMessage(stringResource(R.string.tvDetail_watchFailed))
             }
         }
     }

@@ -30,6 +30,7 @@ fun DiscoveryDestination.owningTab(): PrimaryDestination? = when (this) {
     DiscoveryDestination.Library -> PrimaryDestination.Library
     DiscoveryDestination.Downloads -> PrimaryDestination.Downloads
     DiscoveryDestination.Account -> PrimaryDestination.Account
+    DiscoveryDestination.ActivityFeed -> PrimaryDestination.Account
     DiscoveryDestination.Preferences -> PrimaryDestination.Account
     is DiscoveryDestination.Browse,
     DiscoveryDestination.Favorites,
@@ -61,7 +62,12 @@ internal const val SHARED_HOME_SCOPE_KEY = "shell-home"
 
 /** Stable scope key for a destination retained in this tab's independent stack. */
 internal fun PrimaryDestination.scopeKeyFor(destination: DiscoveryDestination): String =
-    "$key$SCOPE_KEY_SEPARATOR${destination.key}"
+    if (destination is DiscoveryDestination.Playback) {
+        // The same solo session can expand over any tab.
+        destination.key
+    } else {
+        "$key$SCOPE_KEY_SEPARATOR${destination.key}"
+    }
 
 private const val SCOPE_KEY_SEPARATOR = ":"
 

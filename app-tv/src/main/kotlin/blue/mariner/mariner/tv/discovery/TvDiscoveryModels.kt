@@ -87,7 +87,8 @@ data class TvItemDetailUi(
     val missing: Boolean = false,
     val episodeNumber: Long? = null,
     val posterPath: String? = null,
-    val backdropPath: String? = null
+    val backdropPath: String? = null,
+    val watched: TvWatchedState? = null
 )
 
 /** Immutable show detail content mapped from the server contract. */

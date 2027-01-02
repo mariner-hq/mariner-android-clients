@@ -4,6 +4,7 @@ import android.content.Context
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.BrowseScope
 import blue.mariner.mariner.core.api.browsePage
+import blue.mariner.mariner.core.playback.MusicTrack
 import blue.mariner.mariner.error.MarinerErrorMessages
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.smartplaylists.SmartPlaylistUiMapper
@@ -48,11 +49,21 @@ class BrowseViewModel @Inject constructor(
     ) { cursor, offset ->
         val library = BrowseScope(kind = "library", id = requireNotNull(currentRequest).id)
         val page = discoveryGateway.browse(listingRequest(library, 24L, cursor, offset))
-        BrowsePage(
-            page.items.mapNotNull(contentMapper::libraryEntry),
-            page.total,
-            page.browsePage(offset)
-        )
+        // Cards coalesce repeated items. Capture playable occurrences before that step.
+        val tracks = mutableListOf<MusicTrack>()
+        val entries = page.items.mapNotNull { entry ->
+            val card = contentMapper.libraryEntry(entry) ?: return@mapNotNull null
+            val item = entry.item
+            if (entry.kind == "music" &&
+                item != null &&
+                item.missingSince == null &&
+                item.id.isNotBlank()
+            ) {
+                tracks.add(MusicTrack(item.id, card.title))
+            }
+            card
+        }
+        BrowsePage(entries, page.total, page.browsePage(offset), tracks.toList())
     }
 
     override fun reloadQuery() {
@@ -61,7 +72,7 @@ class BrowseViewModel @Inject constructor(
 
     fun load(libraryId: String, libraryName: String, libraryType: String) {
         val request = LibraryRequest(libraryId, libraryName, libraryType)
-        if (request == currentRequest && mutableState.value.state !is BrowseState.Error) return
+        if (request == currentRequest) return pager.resume()
         currentRequest = request
         mutableState.value = BrowseUiState(
             libraryTitle = contentMapper.libraryTitle(request.name),
@@ -83,11 +94,12 @@ class BrowseViewModel @Inject constructor(
     fun loadMore() = pager.append()
 
     override fun onSessionChanged() {
+        pager.reset()
         currentRequest = null
     }
 
     private fun resetForSessionChange() {
-        pager.cancel()
+        pager.reset()
         currentRequest = null
         mutableState.value = BrowseUiState()
     }

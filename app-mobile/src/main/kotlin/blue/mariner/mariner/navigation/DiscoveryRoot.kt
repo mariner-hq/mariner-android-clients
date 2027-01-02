@@ -12,6 +12,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import blue.mariner.mariner.account.AccountRoute
+import blue.mariner.mariner.activity.ActivityFeedRoute
 import blue.mariner.mariner.collections.AddToCollectionRoute
 import blue.mariner.mariner.collections.CollectionDetailRoute
 import blue.mariner.mariner.collections.CollectionTargetKind
@@ -34,7 +35,6 @@ import blue.mariner.mariner.party.PartyLiveRoute
 import blue.mariner.mariner.party.PartyLobbyRoute
 import blue.mariner.mariner.people.PeopleRoute
 import blue.mariner.mariner.people.PersonDetailRoute
-import blue.mariner.mariner.playback.PlaybackRoute
 import blue.mariner.mariner.preferences.PreferencesRoute
 import blue.mariner.mariner.realtime.ViewerEventsShellViewModel
 import blue.mariner.mariner.smartplaylists.SmartPlaylistDetailRoute
@@ -155,6 +155,11 @@ fun DiscoveryRoot(
                 libraryId = current.libraryId,
                 libraryName = current.libraryName,
                 libraryType = current.libraryType,
+                onPlayMusic = { queue ->
+                    if (navigationViewModel.uiState.value.current === current) {
+                        navigationViewModel.navigate(queue.destination())
+                    }
+                },
                 onBack = { navigationViewModel.back() },
                 onOpenItem = { itemId ->
                     navigationViewModel.navigate(DiscoveryDestination.ItemDetail(itemId))
@@ -164,6 +169,7 @@ fun DiscoveryRoot(
                 }
             )
             is DiscoveryDestination.ItemDetail -> ItemDetailRoute(
+                onProgressChanged = navigationViewModel::progressChanged,
                 onOpenPerson = navigationViewModel::openCredit,
                 itemId = current.itemId,
                 onBack = { navigationViewModel.back() },
@@ -235,25 +241,7 @@ fun DiscoveryRoot(
             )
             is DiscoveryDestination.SeasonDetail ->
                 navigationViewModel.SeasonDestination(navigationState, current)
-            is DiscoveryDestination.Playback -> PlaybackRoute(
-                itemId = current.itemId,
-                title = current.title,
-                onBack = { navigationViewModel.back() },
-                onManageSubtitles = { itemId, title ->
-                    navigationViewModel.navigate(
-                        DiscoveryDestination.SubtitleManagement(itemId, title)
-                    )
-                },
-                onPlayNext = { itemId, title ->
-                    navigationViewModel.replaceCurrent(
-                        DiscoveryDestination.Playback(itemId, title)
-                    )
-                },
-                onGoHome = { navigationViewModel.goHome() },
-                onOpenDetails = { itemId ->
-                    navigationViewModel.goToItemDetail(itemId)
-                }
-            )
+            is DiscoveryDestination.Playback -> navigationViewModel.PlaybackDestination(current)
             is DiscoveryDestination.SubtitleManagement -> SubtitleManagementRoute(
                 itemId = current.itemId,
                 title = current.title,
@@ -430,12 +418,18 @@ fun DiscoveryRoot(
                 onBack = null,
                 onSignOut = onSignOut,
                 onReplayTour = onReplayTour,
+                onOpenActivity = {
+                    navigationViewModel.navigate(DiscoveryDestination.ActivityFeed)
+                },
                 onOpenPreferences = {
                     navigationViewModel.navigate(DiscoveryDestination.Preferences)
                 },
                 reselectToken = navigationState.reselectTokenFor(
                     PrimaryDestination.Account
                 )
+            )
+            DiscoveryDestination.ActivityFeed -> ActivityFeedRoute(
+                onBack = { navigationViewModel.back() }
             )
             DiscoveryDestination.Preferences -> PreferencesRoute(
                 onBack = { navigationViewModel.back() }
@@ -467,7 +461,7 @@ internal fun DiscoveryHost(
     key(navigationState.sessionEpoch) {
         val holder = rememberSaveableStateHolder()
         val trackedKeys = remember { mutableSetOf<String>() }
-        val destinationKeys = remember(navigationState.tabStacks, navigationState.saveableKeys) {
+        val destinationKeys = remember(navigationState) {
             navigationState.allDestinationKeys.mapTo(mutableSetOf(), navigationState::saveableKey)
         }
         SideEffect {
@@ -477,7 +471,10 @@ internal fun DiscoveryHost(
         }
         DiscoveryShell(
             state = navigationState,
-            onSelectTab = navigationViewModel::selectTab
+            onSelectTab = navigationViewModel::selectTab,
+            miniPlayer = {
+                navigationState.minimized?.let { navigationViewModel.MinimizedDestination(it) }
+            }
         ) {
             val scopeKey = navigationState.currentScopeKey
             CompositionLocalProvider(

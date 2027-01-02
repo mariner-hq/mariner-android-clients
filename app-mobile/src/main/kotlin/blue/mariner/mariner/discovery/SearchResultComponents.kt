@@ -335,7 +335,9 @@ internal fun SearchFooter(result: SearchResultState.Success, onLoadMore: () -> U
                 ),
                 onClick = onLoadMore,
                 modifier = Modifier.testTag("search-load-more"),
-                enabled = !result.isLoadingMore
+                enabled = !result.isLoadingMore &&
+                    !result.isRefreshing &&
+                    result.refreshError == null
             )
             else -> Text(
                 text = stringResource(R.string.search_endOfResults),
@@ -418,6 +420,18 @@ internal fun SearchFilteredEmptyState(
     } else {
         stringResource(R.string.search_tabEmptyYetTitle, scopeLabel)
     }
+    val result = presentation.result
+    ListingPagination(
+        enabled = result.hasMore &&
+            !result.isLoadingMore &&
+            !result.isRefreshing &&
+            result.refreshError == null &&
+            result.loadMoreError == null,
+        boundary = result.nextOffset.toLong(),
+        onLoadMore = onLoadMore,
+        // The entire page has been filtered out; there are no rows to scroll through.
+        footerAnchor = { 0 }
+    )
     SearchMessageState(modifier = modifier) {
         presentation.result.suggestion?.let { suggestion ->
             SearchSuggestionButton(suggestion, onSuggestionClick)

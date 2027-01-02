@@ -33,7 +33,9 @@ sealed interface SearchResultState {
         val isLoadingMore: Boolean = false,
         val loadMoreError: String? = null,
         /** Opaque non-sensitive identity for scroll reset and state restoration. */
-        val resultId: Long = 0L
+        val resultId: Long = 0L,
+        val isRefreshing: Boolean = false,
+        val refreshError: String? = null
     ) : SearchResultState
 
     data class Error(val query: String = "", val message: String) : SearchResultState

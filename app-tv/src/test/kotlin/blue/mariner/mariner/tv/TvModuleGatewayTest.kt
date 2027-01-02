@@ -7,6 +7,7 @@ import blue.mariner.mariner.core.api.AuthCredentialsProvider
 import blue.mariner.mariner.core.api.MarinerApiClient
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.session.DataStoreServerAddressPreferences
 import blue.mariner.mariner.core.session.EncryptedSessionPersistence
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
@@ -83,6 +84,54 @@ class TvModuleTest {
 class SessionTvGatewayTest {
     private val credentials = AuthCredentialsProvider {
         AuthCredentials(sessionToken = "session-token", deviceToken = "device-token")
+    }
+
+    @Test
+    fun `TV loads item markers through the scoped authenticated client`() = runTest {
+        MockWebServer().use { server ->
+            val response = """{"analysis_status":"pending","markers":[
+                {"id":"two","kind":"chapter","source":"embedded","start_seconds":10.25},
+                {"id":"one","kind":"chapter","source":"embedded","start_seconds":0},
+                {"id":"bad","kind":"chapter","source":"embedded","start_seconds":-2}
+            ]}"""
+            server.enqueue(MockResponse.Builder().code(200).body(response).build())
+            server.start()
+            val url = server.url("/mariner").toString()
+            val session = FakeTvSessionGateway(testTvSession(serverUrl = url))
+            session.client = MarinerApiClient(url, credentials)
+            val responseMarkers = SessionTvGateway(session).markers("item-1")
+            assertEquals(listOf("one", "two"), responseMarkers.chapters.map { it.id })
+            assertTrue(responseMarkers.isAnalysisPending)
+            val request = server.takeRequest()
+            assertEquals("/mariner/api/v1/items/item-1/markers", request.target)
+            assertEquals("Bearer session-token", request.headers["Authorization"])
+            assertEquals("device-token", request.headers["X-Mariner-Device"])
+        }
+    }
+
+    @Test
+    fun `TV reads typed profile settings and sends the absolute HLS audio index once`() = runTest {
+        MockWebServer().use { server ->
+            val metadata = """"section":"playback","source":"profile","hidden":false"""
+            val prefs = """{"preferences":[
+                {"key":"playback.save_percent","kind":"int","value":1,$metadata},
+                {"key":"playback.completion_percent","kind":"int","value":88,$metadata},
+                {"key":"playback.preferred_audio_language","kind":"language","value":"fr",$metadata}
+            ]}"""
+            val response = """{"session_id":"abc","master_playlist_url":"/master.m3u8",
+                "duration_seconds":100,"start_seconds":0}"""
+            server.enqueue(MockResponse.Builder().code(200).body(prefs).build())
+            server.enqueue(MockResponse.Builder().code(200).body(response).build())
+            server.start()
+            val url = server.url("/").toString().trimEnd('/')
+            val session = FakeTvSessionGateway(initialSession = testTvSession(serverUrl = url))
+            session.client = MarinerApiClient(url, credentials)
+            val gateway = SessionTvGateway(session)
+            assertEquals(PlaybackProfile(1, 88, "fr"), gateway.playbackProfile())
+            assertEquals("/api/v1/me/preferences", server.takeRequest().target)
+            gateway.startHlsSession("item-1", audioIndex = 7)
+            assertEquals("/api/v1/items/item-1/hls?audio_index=7", server.takeRequest().target)
+        }
     }
 
     @Test

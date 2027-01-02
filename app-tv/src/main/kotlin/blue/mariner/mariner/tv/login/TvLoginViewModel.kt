@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import blue.mariner.mariner.core.api.MarinerError
 import blue.mariner.mariner.core.api.ServerAddress
+import blue.mariner.mariner.core.session.DeviceSignInStatus
 import blue.mariner.mariner.core.session.ServerAddressPreferences
 import blue.mariner.mariner.core.session.SessionStorageException
 import blue.mariner.mariner.core.session.restoreForSignIn
@@ -15,6 +16,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,6 +34,8 @@ class TvLoginViewModel @Inject constructor(
 ) : ViewModel() {
     private val state = MutableStateFlow(TvLoginUiState())
     val uiState: StateFlow<TvLoginUiState> = state.asStateFlow()
+    private var loginStarted = false
+    private var deviceJob: Job? = null
     private val addressRestore = serverAddressPreferences.restoreForSignIn(
         scope = viewModelScope,
         onAddress = { address ->
@@ -53,6 +58,7 @@ class TvLoginViewModel @Inject constructor(
 
     fun onServerAddressChange(value: String) {
         addressRestore.cancel()
+        if (value != state.value.serverAddress) cancelDeviceSignIn()
         state.update {
             val clearPassword = TvLoginFlow.shouldClearPasswordOnServerChange(
                 previous = it.serverAddress,
@@ -114,9 +120,70 @@ class TvLoginViewModel @Inject constructor(
         }
     }
 
+    internal fun onLoginStarted() {
+        loginStarted = true
+    }
+
+    internal fun onLoginStopped() {
+        loginStarted = false
+        cancelDeviceSignIn()
+    }
+
+    fun cancelDeviceSignIn() {
+        deviceJob?.cancel()
+        deviceJob = null
+        state.update { it.copy(deviceSignIn = null) }
+    }
+
+    fun startDeviceSignIn() {
+        if (!loginStarted || state.value.deviceSignIn != null || !continueFromServer()) return
+        val serverAddress = state.value.serverAddress.trim()
+        state.update {
+            it.copy(
+                password = "",
+                noticeMessage = null,
+                deviceSignIn = TvDeviceSignInState.Starting
+            )
+        }
+        deviceJob = viewModelScope.launch {
+            val result = try {
+                val challenge = sessionGateway.startDeviceSignIn(serverAddress)
+                ensureActive()
+                val decision = challenge.awaitDecision { waiting ->
+                    state.update { it.copy(deviceSignIn = waiting) }
+                }
+                if (decision == DeviceSignInStatus.DeniedOrExpired) {
+                    TvDeviceSignInState.Failed(context.getString(R.string.tvLogin_codeExpired))
+                } else {
+                    null
+                }
+            } catch (cancellation: CancellationException) {
+                // A superseded start can be cancelled by the store while this job is active.
+                ensureActive()
+                state.update { it.copy(deviceSignIn = null) }
+                throw cancellation
+            } catch (error: MarinerError) {
+                val unsupported = error is MarinerError.Server &&
+                    error.statusCode in setOf(404, 405, 501)
+                val message = if (unsupported) {
+                    context.getString(R.string.tvLogin_codeUnavailable)
+                } else {
+                    errorMessages.loginMessage(error)
+                }
+                TvDeviceSignInState.Failed(message)
+            } catch (_: SessionStorageException) {
+                TvDeviceSignInState.Failed(context.getString(R.string.tvLogin_sessionNotSaved))
+            }
+            ensureActive()
+            state.update {
+                it.copy(deviceSignIn = result, username = if (result == null) "" else it.username)
+            }
+        }
+    }
+
     fun submit() {
         val current = state.value
-        if (current.isSubmitting) return
+        if (current.isSubmitting || current.deviceSignIn != null) return
         val serverAddress = current.serverAddress.trim()
         val username = current.username.trim()
         val password = current.password

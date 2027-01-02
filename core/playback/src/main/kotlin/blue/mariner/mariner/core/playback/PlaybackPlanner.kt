@@ -142,7 +142,8 @@ object PlaybackPlanner {
     ): PlaybackPlan = PlaybackPlan(
         mode = PlaybackMode.Hls,
         reason = reason,
-        requestHdr = probe != null && hdrOptIn(probe, capabilities)
+        requestHdr = probe != null && hdrOptIn(probe, capabilities),
+        audioIndex = probe?.hlsAudioIndex
     )
 
     private fun hdrOptIn(probe: PlaybackProbeSummary, capabilities: PlaybackCapabilities): Boolean {

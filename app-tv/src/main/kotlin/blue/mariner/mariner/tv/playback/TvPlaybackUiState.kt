@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.playback
 
 import blue.mariner.mariner.core.playback.NativeOption
+import blue.mariner.mariner.core.playback.PlaybackAudioSelection
 import blue.mariner.mariner.core.playback.PlaybackMode
 import blue.mariner.mariner.core.playback.PlaybackPhase
 import blue.mariner.mariner.core.playback.PlaybackReason
@@ -30,7 +31,8 @@ data class TvPlaybackUiState(
     val isPlaying: Boolean = false,
     val mode: PlaybackMode? = null,
     val reason: PlaybackReason? = null,
-    val nativeOptions: List<NativeOption> = emptyList()
+    val nativeOptions: List<NativeOption> = emptyList(),
+    val markers: TvMarkerState = TvMarkerState()
 ) {
     val isFallback: Boolean
         get() = reason == PlaybackReason.PlaybackError &&
@@ -53,7 +55,9 @@ internal fun tvPlaybackUiState(
     durationMs: Long,
     isPlaying: Boolean,
     mode: PlaybackMode?,
-    reason: PlaybackReason?
+    reason: PlaybackReason?,
+    audio: PlaybackAudioSelection,
+    markers: TvPlaybackMarkers
 ): TvPlaybackUiState {
     val uiPhase = when (phase) {
         PlaybackPhase.Idle -> TvPlaybackUiPhase.Idle
@@ -75,6 +79,16 @@ internal fun tvPlaybackUiState(
         durationMs = durationMs,
         isPlaying = isPlaying,
         mode = mode,
-        reason = reason
+        reason = reason,
+        nativeOptions = if (phase == PlaybackPhase.Ready && mode == PlaybackMode.Hls) {
+            audio.choices()
+        } else {
+            emptyList()
+        },
+        markers = if (phase == PlaybackPhase.Ready) {
+            markers.snapshot(clampedPosition, durationMs)
+        } else {
+            TvMarkerState()
+        }
     )
 }

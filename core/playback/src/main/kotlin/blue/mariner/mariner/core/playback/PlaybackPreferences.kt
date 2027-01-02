@@ -67,7 +67,8 @@ data class PlaybackPreferences(
         PlaybackSubtitlePreferenceMode.Always,
     val preferredSubtitleLanguage: String = "",
     val preferForced: Boolean = false,
-    val homeOrdering: PlaybackHomeOrdering = PlaybackHomeOrdering.Smart
+    val homeOrdering: PlaybackHomeOrdering = PlaybackHomeOrdering.Smart,
+    val profile: PlaybackProfile = PlaybackProfile()
 ) {
     /** Returns the documented safe bounds applied to numeric preferences. */
     fun normalized(): PlaybackPreferences = copy(

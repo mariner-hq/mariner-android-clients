@@ -79,6 +79,17 @@ internal fun SearchResultsGrid(
 ) {
     val result = presentation.result
     val scope = presentation.scope
+    ListingPagination(
+        enabled = scope != SearchScope.People &&
+            result.hasMore &&
+            !result.isLoadingMore &&
+            !result.isRefreshing &&
+            result.refreshError == null &&
+            result.loadMoreError == null,
+        boundary = result.nextOffset.toLong(),
+        onLoadMore = onLoadMore,
+        footerAnchor = listState::footerAnchor
+    )
     BoxWithConstraints(
         modifier = modifier.fillMaxSize()
     ) {

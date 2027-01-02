@@ -1,6 +1,8 @@
 package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.playback.EpisodeAction
+import blue.mariner.mariner.core.playback.EpisodeNavigation
 import blue.mariner.mariner.core.playback.PlaybackNextUpDecision
 import blue.mariner.mariner.core.playback.PlaybackNextUpGate
 import blue.mariner.mariner.core.playback.PlaybackNextUpResult
@@ -21,6 +23,7 @@ fun interface PlaybackCountdownSleeper {
 
 /** Loads next-up once per completed online item, runs its countdown and guards offers. */
 internal class PlaybackNextUpSession(
+    private val episodes: () -> EpisodeNavigation?,
     private val gateway: PlaybackGateway,
     private val scope: CoroutineScope,
     private val timing: PlaybackTiming,
@@ -164,11 +167,18 @@ internal class PlaybackNextUpSession(
             if (requested || transientFailure) return
             requested = true
             val targetItemId = itemId
+            val navigation = episodes()
+            // A failed prefetch must not prevent the normal near-end and end retries.
+            if (navigation?.state?.value?.next == EpisodeAction.Retry) navigation.next()
             job = scope.launch {
                 val fetched = try {
                     withContext(Dispatchers.Default) {
                         withTimeoutOrNull(timing.nextUpTimeoutMs) {
-                            gateway.nextUpDetails(targetItemId)
+                            if (navigation == null) {
+                                gateway.nextUpDetails(targetItemId)
+                            } else {
+                                navigation.awaitNext(targetItemId).toNextUpFetchResult()
+                            }
                         }
                     } ?: PlaybackNextUpFetchResult.TimedOut
                 } catch (cancellation: CancellationException) {

@@ -125,7 +125,7 @@ class OfflineDownloadsGatewayTest {
                     error = "prepare_failed"
                 )
             )
-            server.enqueue(offlineJsonResponse(200, downloadListJson(downloads)))
+            repeat(2) { server.enqueue(offlineJsonResponse(200, downloadListJson(downloads))) }
             seedReadyCopy(key, "item-4", "download-old", byteArrayOf(1, 2))
             seedReadyCopy(key, "item-5", "download-5", byteArrayOf(9))
             leaveDeletionPending(key, "item-5")
@@ -197,15 +197,18 @@ class OfflineDownloadsGatewayTest {
             assertEquals("Bearer session-token", recorded.headers["Authorization"])
             assertEquals("device-token", recorded.headers["X-Mariner-Device"])
             assertEquals("fr-CA", recorded.headers["Accept-Language"])
+            assertEquals("/api/v1/downloads", server.awaitRequest().target)
         }
 
     @Test
     fun `sync keeps committed copies when server lists a new rendition without data loss`() =
         connectedGatewayTest { server, session, key ->
-            server.enqueueDownloads(
-                downloadResponse("download-1", "item-1", fileSize = 4),
-                downloadResponse("download-2", "item-2", fileSize = 4)
-            )
+            repeat(2) {
+                server.enqueueDownloads(
+                    downloadResponse("download-1", "item-1", fileSize = 4),
+                    downloadResponse("download-2", "item-2", fileSize = 4)
+                )
+            }
             seedReadyCopy(key, "item-1", "download-1", byteArrayOf(1, 2, 3, 4))
             seedReadyCopy(key, "item-2", "download-old", byteArrayOf(5, 6))
 

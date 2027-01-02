@@ -22,6 +22,8 @@ internal class DetailRequests<S>(
         data object Load : Action
         data object Episodes : Action
         data object Favorite : Action
+        data object Watched : Action
+        data object LocalPlayback : Action
         data object Party : Action
         data class Progress(val offset: Int) : Action
     }
@@ -54,6 +56,12 @@ internal class DetailRequests<S>(
         val previous = jobs.values.toList()
         jobs.clear()
         previous.forEach { it.cancel() }
+    }
+
+    /** Retire sibling work too: a late favorite result could otherwise restore revoked detail. */
+    fun discardContent(next: S = initial) {
+        replace(currentId)
+        state.value = next
     }
 
     fun <T> load(

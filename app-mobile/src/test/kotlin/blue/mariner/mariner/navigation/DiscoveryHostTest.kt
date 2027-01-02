@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performScrollToNode
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -101,9 +102,10 @@ class DiscoveryHostTest {
             }
         }
         val list = rule.onNodeWithTag("season-detail-scroll")
-        val more = context.getString(R.string.common_loadMore)
-        list.performScrollToNode(hasText(more))
-        rule.onNodeWithText(more).performClick()
+        list.performScrollToKey("season-detail-episodes-footer")
+        rule.runOnIdle {
+            assertEquals(listOf(0, 24), discovery.seasonItemRequests.map { it.second })
+        }
         list.performScrollToNode(hasText("Episode 28"))
         val episode = rule.onNodeWithText("Episode 28")
         val top = episode.fetchSemanticsNode().boundsInRoot.top

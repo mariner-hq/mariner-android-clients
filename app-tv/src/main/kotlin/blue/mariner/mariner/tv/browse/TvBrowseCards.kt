@@ -15,10 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -46,6 +43,7 @@ import blue.mariner.mariner.tv.discovery.TvEntryKind
 import blue.mariner.mariner.tv.discovery.TvEntryUi
 import blue.mariner.mariner.tv.discovery.TvLibraryKind
 import blue.mariner.mariner.tv.discovery.dedupeKey
+import blue.mariner.mariner.tv.navigation.LocalTvNavigationFocusScope
 
 @Composable
 internal fun LibraryCard(library: TvLibraryUi, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -173,8 +171,8 @@ internal fun EntriesContent(
             refreshError = state.refreshError,
             onRefresh = onRefresh,
             modifier = modifier,
-            hasMore = state.hasMore,
-            footer = { EntriesFooter(state, onLoadMore) }
+            page = state,
+            onLoadMore = onLoadMore
         ) { entry, target ->
             EntryCard(entry, target) {
                 when (entry.kind) {
@@ -202,7 +200,7 @@ internal fun EntryCard(entry: TvEntryUi, modifier: Modifier = Modifier, onClick:
 }
 
 @Composable
-internal fun EntriesFooter(state: TvEntriesState.Loaded, onLoadMore: () -> Unit) {
+internal fun EntriesFooter(state: TvEntriesState.Loaded, manual: Boolean, onLoadMore: () -> Unit) {
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -213,10 +211,15 @@ internal fun EntriesFooter(state: TvEntriesState.Loaded, onLoadMore: () -> Unit)
         }
         if (state.hasMore) {
             val retryFocus = remember { FocusRequester() }
-            var wasLoading by remember { mutableStateOf(false) }
-            LaunchedEffect(state.isLoadingMore) {
-                if (wasLoading && state.loadMoreError != null) retryFocus.requestFocus()
-                wasLoading = state.isLoadingMore
+            val navigation = LocalTvNavigationFocusScope.current
+            LaunchedEffect(state.isLoadingMore, state.loadMoreError) {
+                if (manual &&
+                    state.loadMoreError != null &&
+                    !state.isLoadingMore &&
+                    navigation?.railOwnsDeliberateFocus != true
+                ) {
+                    retryFocus.requestFocus()
+                }
             }
             TvActionButton(
                 text = stringResource(
@@ -228,7 +231,7 @@ internal fun EntriesFooter(state: TvEntriesState.Loaded, onLoadMore: () -> Unit)
                 ),
                 onClick = onLoadMore,
                 modifier = Modifier.focusRequester(retryFocus),
-                enabled = !state.isLoadingMore,
+                enabled = !state.isLoadingMore && !state.isRefreshing,
                 primary = false
             )
         } else {

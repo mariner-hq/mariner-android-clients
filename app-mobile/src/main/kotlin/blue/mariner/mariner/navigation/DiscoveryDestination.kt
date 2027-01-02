@@ -1,5 +1,7 @@
 package blue.mariner.mariner.navigation
 
+import blue.mariner.mariner.core.playback.MusicQueue
+
 /** Which collection member target the add-to-collection picker edits. */
 enum class CollectionPickerTargetKind {
     Item,
@@ -45,8 +47,14 @@ sealed interface DiscoveryDestination {
         override val key: String = "season:$seasonId"
     }
 
-    data class Playback(val itemId: String, val title: String) : DiscoveryDestination {
-        override val key: String = "playback:$itemId"
+    data class Playback(
+        val itemId: String,
+        val title: String,
+        val musicQueue: MusicQueue? = null,
+        val startPlaying: Boolean = true
+    ) : DiscoveryDestination {
+        override val key: String = musicQueue?.let { "music:${it.index}:$itemId" }
+            ?: "playback:$itemId"
     }
 
     data class SubtitleManagement(val itemId: String, val title: String) : DiscoveryDestination {
@@ -124,6 +132,10 @@ sealed interface DiscoveryDestination {
         override val key: String = "account"
     }
 
+    data object ActivityFeed : DiscoveryDestination {
+        override val key: String = "activity"
+    }
+
     data object Preferences : DiscoveryDestination {
         override val key: String = "preferences"
     }
@@ -135,7 +147,9 @@ data class DiscoveryNavigationState(
     val tabStacks: Map<PrimaryDestination, List<DiscoveryDestination>> = defaultTabStacks(),
     val reselectTokens: Map<PrimaryDestination, Long> = emptyMap(),
     val sessionEpoch: Long = 0,
-    internal val saveableKeys: Map<String, String> = emptyMap()
+    internal val saveableKeys: Map<String, String> = emptyMap(),
+    // Retained across configuration changes only. Process restoration must never start a mini.
+    internal val minimized: DiscoveryDestination.Playback? = null
 ) {
     val backStack: List<DiscoveryDestination>
         get() = stackFor(selected)
@@ -150,6 +164,8 @@ data class DiscoveryNavigationState(
     val allDestinationKeys: Set<String>
         get() = PrimaryDestination.entries.flatMapTo(mutableSetOf()) { tab ->
             stackFor(tab).map { destination -> tab.scopeKeyFor(destination) }
+        }.apply {
+            minimized?.let { add(it.key) }
         }
 
     /** Scope key for the active destination in the selected tab. */

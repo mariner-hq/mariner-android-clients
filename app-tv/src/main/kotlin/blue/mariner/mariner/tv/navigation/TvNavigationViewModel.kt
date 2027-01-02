@@ -76,6 +76,15 @@ class TvNavigationViewModel @Inject constructor(
         )
     }
 
+    fun replacePlayback(from: TvDestination.Playback, next: TvDestination.Playback) {
+        if (!session.checkCurrent()) return
+        val current = mutableState.value
+        if (current.current != from || from.itemId == next.itemId) return
+        val tab = current.selected
+        val stack = current.stackFor(tab).dropLast(1) + next
+        update(current.copy(tabStacks = current.tabStacks + (tab to stack)))
+    }
+
     /** Pops the active stack, then returns to Home from a non-Home rail root. */
     fun back(): Boolean {
         if (!session.checkCurrent()) return true

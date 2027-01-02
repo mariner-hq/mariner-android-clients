@@ -14,7 +14,7 @@ internal suspend fun PlaybackSessionController.prepareResolved(
     val isExtrasCurrent = {
         extrasOperation == extrasEpoch && currentItemId == itemId && !closed
     }
-    if (refreshExtras && !localPlayback) {
+    if (refreshExtras && !localPlayback && !music) {
         extras.startBackgroundExtras(itemId, isExtrasCurrent)
         launchSubtitleDiscovery(itemId, isExtrasCurrent)
     }
@@ -22,7 +22,7 @@ internal suspend fun PlaybackSessionController.prepareResolved(
     val isCurrent = { operation == generation && !closed }
     if (!isCurrent()) return
     val shouldPlay = { lifecycle.playIntent && !lifecycle.backgrounded }
-    val subtitlePlan = if (localPlayback) {
+    val subtitlePlan = if (localPlayback || music) {
         PlaybackSubtitleRenderPlan.Off
     } else {
         extras.subtitles.renderPlan(itemId, resolved.plan.mode, isExtrasCurrent)

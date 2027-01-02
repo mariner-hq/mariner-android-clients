@@ -21,7 +21,9 @@ import blue.mariner.mariner.core.api.ShowDetail
 import blue.mariner.mariner.core.api.TechnicalInfoResponse
 import blue.mariner.mariner.core.playback.PlaybackMediaRequest
 import blue.mariner.mariner.core.playback.PlaybackMode
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackSource
+import blue.mariner.mariner.core.playback.toPlaybackMarkersResponse
 import blue.mariner.mariner.tv.session.SessionGateway
 import blue.mariner.mariner.tv.session.TvAccountIdentity
 import kotlinx.coroutines.CancellationException
@@ -80,6 +82,15 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         limit: Int?
     ): SearchResponse = fenced { it.search(query, type, offset, limit) }
 
+    override suspend fun playbackProfile(): PlaybackProfile = fenced {
+        PlaybackProfile.from(it.preferences())
+    }
+
+    override suspend fun markers(itemId: String) = fenced {
+        requireId(itemId)
+        it.markers(itemId).toPlaybackMarkersResponse()
+    }
+
     override suspend fun technicalInfo(itemId: String): TechnicalInfoResponse = fenced {
         requireId(itemId)
         it.technicalInfo(itemId)
@@ -118,7 +129,8 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
         clientSessionId: String?,
         subtitleTrackId: String?,
         hdr: Boolean?,
-        playbackSync: Boolean
+        playbackSync: Boolean,
+        audioIndex: Long?
     ): HlsSessionResponse = fenced {
         requireId(itemId)
         it.startHlsSession(
@@ -127,7 +139,8 @@ class SessionTvGateway(private val sessionGateway: SessionGateway) : TvGateway {
             clientSessionId = clientSessionId,
             subtitleTrackId = subtitleTrackId,
             hdr = hdr,
-            playbackSync = playbackSync
+            playbackSync = playbackSync,
+            audioIndex = audioIndex
         )
     }
 

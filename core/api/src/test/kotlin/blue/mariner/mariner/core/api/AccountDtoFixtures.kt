@@ -6,6 +6,31 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 
 internal val accountDtoFixtures = listOf(
+    DtoFixture("ActivityFeedEntryDto", ActivityFeedEntryDto.serializer()) { decoded ->
+        assertEquals("entry-1", decoded.id)
+        assertEquals("stream.started", decoded.eventName)
+        assertEquals(1_704_067_200L, decoded.createdAt)
+    },
+    DtoFixture("ActivityFeedResponse", ActivityFeedResponse.serializer()) { decoded ->
+        assertEquals(21L, decoded.total)
+        assertEquals("entry-1", decoded.items.single().id)
+    },
+    DtoFixture("DeviceStartResponse", DeviceStartResponse.serializer()) { decoded ->
+        assertEquals("ABCD-2345", decoded.userCode)
+        assertEquals("/connect", decoded.verificationUri)
+        assertEquals(300L, decoded.expiresIn)
+        assertEquals(5L, decoded.interval)
+        assertFalse(decoded.toString().contains(decoded.deviceCode))
+    },
+    DtoFixture("DevicePoll", DevicePoll.serializer()) { decoded ->
+        assertEquals("private-fixture", decoded.deviceCode)
+        assertFalse(decoded.toString().contains(decoded.deviceCode))
+    },
+    DtoFixture("DeviceDecision", DeviceDecision.serializer()) { decoded ->
+        assertTrue(decoded.approve)
+        assertEquals("user-1", decoded.expectedUserId)
+        assertEquals("ABCD-2345", decoded.userCode)
+    },
     DtoFixture("AuthResponse", AuthResponse.serializer()) { decoded ->
         assertEquals("session-token", decoded.token)
         assertEquals("alex", decoded.user.username)
@@ -97,6 +122,12 @@ internal val accountDtoFixtures = listOf(
     },
     DtoFixture("RenameDeviceRequest", RenameDeviceRequest.serializer()) { decoded ->
         assertEquals("Living Room TV", decoded.name)
+    },
+    DtoFixture("SessionPage", SessionPage.serializer()) { decoded ->
+        assertEquals("session-1", decoded.items.single().id)
+        assertEquals(0L, decoded.offset)
+        assertEquals(20L, decoded.limit)
+        assertFalse(decoded.hasMore)
     },
     DtoFixture("SessionResponse", SessionResponse.serializer()) { decoded ->
         assertEquals("session-1", decoded.id)

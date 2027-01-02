@@ -44,6 +44,29 @@ class NativePlaybackSettingsTest {
     }
 
     @Test
+    fun `server audio supplements single audio readers and preserves native choices`() {
+        val server = listOf(NativeOption(NativeSetting.Audio, true, 1, serverAudioIndex = 42))
+        settings.attach(source)
+        val native = settings.options.value
+        assertEquals(native, native.withServerAudio(server))
+        tracks = Tracks(listOf(group("single", audio)))
+        settings.refresh(source)
+        val single = settings.options.value
+        assertEquals(server + single, single.withServerAudio(server))
+    }
+
+    @Test
+    fun `profile audio applies on attach without replacing an explicit track choice`() {
+        settings.resetForItem("fr")
+        settings.attach(source)
+        assertEquals(listOf("fr"), player.trackSelectionParameters.preferredAudioLanguages)
+        settings.select(settings.options.value.single { it.language == "en" })
+        settings.preferAudio("")
+        assertTrue(player.trackSelectionParameters.preferredAudioLanguages.isEmpty())
+        assertEquals(1, player.trackSelectionParameters.overrides.size)
+    }
+
+    @Test
     fun `audio and text overrides coexist and off only disables captions`() {
         settings.attach(source)
         settings.select(settings.options.value.single { it.language == "fr" })
@@ -66,6 +89,34 @@ class NativePlaybackSettingsTest {
         )
         assertFalse(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
         assertEquals(2, player.trackSelectionParameters.overrides.size)
+    }
+
+    @Test
+    fun `replacement readers restore captions by format and respect off until item change`() {
+        settings.attach(source)
+        fun caption(ordinal: Int) = settings.options.value.single {
+            it.setting == NativeSetting.Captions && it.ordinal == ordinal
+        }
+        settings.select(caption(1))
+        settings.attach(null)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .clearOverrides().build()
+        tracks = Tracks(listOf(group("replacement", captions)))
+        settings.attach(source)
+        val group = tracks.groups.single().mediaTrackGroup
+        assertTrue(group in player.trackSelectionParameters.overrides)
+        settings.select(caption(0))
+        settings.attach(null)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        settings.attach(source)
+        assertTrue(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
+        settings.resetForItem()
+        settings.attach(null)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).build()
+        settings.attach(source)
+        assertFalse(C.TRACK_TYPE_TEXT in player.trackSelectionParameters.disabledTrackTypes)
     }
 
     @Test

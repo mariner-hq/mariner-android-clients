@@ -30,6 +30,29 @@ class TvDestinationOwnerTest {
     val mainDispatcherRule = MainDispatcherRule()
 
     @Test
+    fun `episode replacement owns fresh playback and Back returns directly to detail`() {
+        val handle = SavedStateHandle()
+        val session = FakeTvSessionGateway()
+        val navigation = TvNavigationViewModel(session, handle)
+        val detail = TvDestination.ItemDetail("a")
+        val first = TvDestination.Playback("a", "One")
+        val next = TvDestination.Playback("b", "Two")
+        navigation.navigate(detail)
+        navigation.navigate(first)
+        val original = navigation.uiState.value.currentScopeKey
+        navigation.replacePlayback(first, next)
+        navigation.replacePlayback(first, TvDestination.Playback("c", "Stale"))
+        assertNotEquals(original, navigation.uiState.value.currentScopeKey)
+        val restored = TvNavigationViewModel(
+            session,
+            restoreHandle(handle.savedStateProvider().saveState())
+        )
+        assertEquals(next, restored.uiState.value.current)
+        assertTrue(restored.back())
+        assertEquals(detail, restored.uiState.value.current)
+    }
+
+    @Test
     fun `title revisited from filmography owns separate state and restores through Back`() {
         val handle = SavedStateHandle()
         val session = FakeTvSessionGateway()

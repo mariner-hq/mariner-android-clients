@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv.browse
 
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -8,6 +9,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import kotlin.math.abs
+import kotlinx.coroutines.flow.first
 
 /**
  * Moves focus between items in the same visible grid row before the TV shell
@@ -18,6 +20,8 @@ internal class TvGridRowFocus(private val state: LazyGridState) {
     private val requesters = mutableMapOf<Int, FocusRequester>()
 
     suspend fun restore(index: Int) {
+        // Let the saved viewport lay out before deciding whether the card needs scrolling.
+        snapshotFlow { state.layoutInfo.totalItemsCount }.first { it > index }
         if (state.layoutInfo.visibleItemsInfo.none { it.index == index }) {
             state.scrollToItem(index)
         }

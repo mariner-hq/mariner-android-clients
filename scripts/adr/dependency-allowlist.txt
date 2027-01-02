@@ -5,6 +5,7 @@ com.google.dagger
 com.google.devtools.ksp
 com.squareup.okhttp3
 com.squareup.retrofit2
+io.nayuki
 junit
 org.jetbrains.kotlin
 org.jetbrains.kotlinx

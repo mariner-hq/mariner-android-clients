@@ -284,12 +284,14 @@ class LibraryScreenTest {
         setLibrary(loadedState(libraries))
         composeRule.waitUntil(5_000) { requests.isNotEmpty() }
         composeRule.waitForIdle()
+        // Artwork workers can append while the assertions run. Compare one snapshot.
+        val initialRequests = requests.toList()
         assertTrue(
-            "expected bounded initial cover loads, got ${requests.size}",
-            requests.size in 1..8
+            "expected bounded initial cover loads, got ${initialRequests.size}",
+            initialRequests.size in 1..8
         )
-        assertEquals(requests.size, requests.distinct().size)
-        assertTrue(requests.size < libraries.size)
+        assertEquals(initialRequests.size, initialRequests.distinct().size)
+        assertTrue(initialRequests.size < libraries.size)
 
         composeRule.onNodeWithTag("library-hub")
             .performScrollToNode(hasText("Library 36"))

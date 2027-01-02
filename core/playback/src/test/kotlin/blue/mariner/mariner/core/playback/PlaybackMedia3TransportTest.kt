@@ -3,6 +3,10 @@ package blue.mariner.mariner.core.playback
 import android.net.Uri
 import androidx.media3.datasource.DataSource
 import androidx.media3.datasource.DataSpec
+import androidx.test.core.app.ApplicationProvider
+import java.util.concurrent.CompletableFuture
+import java.util.concurrent.TimeUnit
+import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
@@ -14,6 +18,54 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PlaybackMedia3TransportTest {
+    @Test
+    fun `paused HLS starts at the session origin after the growing playlist loads`() {
+        assertFirstSegment(0L, "/0.ts")
+    }
+
+    @Test
+    fun `explicit HLS positions within a shared session still select the requested segment`() {
+        assertFirstSegment(13_000L, "/2.ts")
+    }
+
+    private fun assertFirstSegment(startPositionMs: Long, expected: String) {
+        MockWebServer().use { server ->
+            val playlist = buildString {
+                appendLine("#EXTM3U")
+                appendLine("#EXT-X-TARGETDURATION:6")
+                repeat(4) {
+                    appendLine("#EXTINF:6,")
+                    appendLine("$it.ts")
+                }
+            }
+            val firstSegment = CompletableFuture<String>()
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    if (request.target == "/index.m3u8") {
+                        return MockResponse.Builder().body(playlist).build()
+                    }
+                    firstSegment.complete(request.target)
+                    return MockResponse.Builder().code(404).build()
+                }
+            }
+            server.start()
+            val source = PlaybackSource(server.url("/index.m3u8").toString(), PlaybackMode.Hls)
+            val player = PlaybackMedia3Boundary.createPlayer(
+                ApplicationProvider.getApplicationContext(),
+                PlaybackMediaRequest(
+                    source,
+                    httpClient = ScopedTestHttpClient.create(server.url("/"))
+                ),
+                startPositionMs
+            )
+            try {
+                assertEquals(expected, firstSegment.get(5, TimeUnit.SECONDS))
+            } finally {
+                player.release()
+            }
+        }
+    }
+
     private fun MockWebServer.enqueueMedia(type: String, body: String) {
         enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", type).body(body).build())
     }

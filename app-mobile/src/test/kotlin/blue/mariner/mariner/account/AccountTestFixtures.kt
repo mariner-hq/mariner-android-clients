@@ -13,6 +13,7 @@ import blue.mariner.mariner.core.api.UserProfile
 import blue.mariner.mariner.core.api.UserStatsResponse
 import blue.mariner.mariner.core.session.Session
 import blue.mariner.mariner.core.session.SessionNotice
+import blue.mariner.mariner.core.session.SessionSignOutFence
 import blue.mariner.mariner.session.SessionGateway
 import blue.mariner.mariner.theme.ThemeState
 import blue.mariner.mariner.theme.ThemeStore
@@ -193,6 +194,14 @@ internal class AccountFakeSessionGateway(
 }
 
 internal class FakeAccountGateway : AccountGateway {
+    var decision: suspend (SessionSignOutFence, String, Boolean) -> Unit = { _, _, _ -> }
+    var logout: suspend (SessionSignOutFence) -> Unit = {}
+
+    override suspend fun decideDevice(viewer: SessionSignOutFence, code: String, approve: Boolean) =
+        decision(viewer, code, approve)
+
+    override suspend fun logoutEverywhere(viewer: SessionSignOutFence) = logout(viewer)
+
     val profileCalls = CopyOnWriteArrayList<Pair<String, String?>>()
     val passwordCalls = CopyOnWriteArrayList<Pair<String, String>>()
     val setPreferenceCalls = CopyOnWriteArrayList<Pair<String, JsonElement>>()

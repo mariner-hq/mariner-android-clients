@@ -30,7 +30,7 @@ internal data class OfflinePlaybackHistory(
 ) {
     fun writer() = OfflinePlaybackWriter(serverKey, accountId, itemId, lineage)
 
-    fun record(state: OfflinePlaybackStateEntity): OfflinePlaybackHistory {
+    fun record(state: OfflinePlaybackStateEntity, explicitFinish: Boolean): OfflinePlaybackHistory {
         val duration = state.durationSeconds ?: return this
         if (duration > MAX_SECONDS || remoteCompleted) return this
         val latest = queued ?: sending
@@ -38,14 +38,7 @@ internal data class OfflinePlaybackHistory(
         if (latest?.completed == true && !state.completed) return this
         // Progress carries no completion flag. Only an explicit finish below the
         // threshold needs an end position; preserve measured samples otherwise.
-        val position = if (state.completed &&
-            state.positionSeconds <
-            duration * OfflinePlaybackStateStore.COMPLETION_THRESHOLD_FRACTION
-        ) {
-            duration
-        } else {
-            state.positionSeconds
-        }
+        val position = if (explicitFinish) duration else state.positionSeconds
         if (latest?.position == position &&
             latest.duration == duration &&
             latest.completed == state.completed

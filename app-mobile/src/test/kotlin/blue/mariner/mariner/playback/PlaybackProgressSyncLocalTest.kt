@@ -2,12 +2,15 @@ package blue.mariner.mariner.playback
 
 import blue.mariner.mariner.core.playback.PlaybackCapabilities
 import blue.mariner.mariner.core.playback.PlaybackPreferences
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
+import blue.mariner.mariner.core.playback.events.ViewerInvalidationTarget
 import blue.mariner.mariner.offline.OfflinePlaybackSync
 import blue.mariner.mariner.offline.SessionLifecycleCoordinator
 import blue.mariner.mariner.offline.awaitRequest
 import blue.mariner.mariner.offline.connectedGatewayTest
 import blue.mariner.mariner.offline.offlineJsonResponse
+import blue.mariner.mariner.realtime.ViewerInvalidationBus
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,6 +22,43 @@ import org.robolectric.RobolectricTestRunner
 
 @RunWith(RobolectricTestRunner::class)
 class PlaybackProgressSyncLocalTest {
+    @Test
+    fun `offline samples use viewer thresholds and upload actual position for server evaluation`() =
+        connectedGatewayTest { server, session, key ->
+            seedReadyCopy(key, "item", "d", byteArrayOf(1))
+            val account = requireNotNull(sessionGateway.currentSignOutFence())
+            val playback = SessionPlaybackGateway(sessionGateway, gateway)
+            val sync = PlaybackProgressSync(playback, { it == account }, { error("Offline") })
+            sync.reset("item", account)
+            val writer = requireNotNull(gateway.localCopy(session, "item")?.writer)
+            sync.captureLocal(writer)
+            val outbox = repository.playbackOutbox
+            outbox.discover(writer, 0, false)
+            suspend fun save(position: Long, completion: Int) {
+                sync.save(
+                    this,
+                    "item",
+                    position,
+                    100_000L,
+                    PlaybackProgressTrigger.Final,
+                    { true },
+                    account,
+                    local = true,
+                    profile = PlaybackProfile(25, completion)
+                )?.join()
+            }
+            save(24_999L, 99)
+            assertNull(gateway.localResume(session, "item"))
+            assertTrue(playbackScheduler.enqueued.isEmpty())
+            save(96_000L, 99)
+            assertFalse(requireNotNull(gateway.localResume(session, "item")).completed)
+            save(75_000L, 75)
+            assertTrue(requireNotNull(gateway.localResume(session, "item")).completed)
+            val sent = requireNotNull(outbox.freeze(writer))
+            assertEquals(75.0, sent.positionSeconds, 0.0)
+            assertEquals(0, server.requestCount)
+        }
+
     @Test
     fun `unknown duration keeps a local position until a valid checkpoint can be queued`() =
         connectedGatewayTest { server, session, key ->
@@ -70,12 +110,15 @@ class PlaybackProgressSyncLocalTest {
                         "completed":false,"updated_at":12}}"""
                 )
             )
+            val bus = ViewerInvalidationBus()
             val delivery = OfflinePlaybackSync(
                 sessionGateway,
                 repository,
-                SessionLifecycleCoordinator(sessionGateway, lifecycle)
+                SessionLifecycleCoordinator(sessionGateway, lifecycle),
+                bus
             )
             assertFalse(delivery.run(key, refresh = false))
+            assertEquals(1L, bus.revision(ViewerInvalidationTarget.Home).value)
             assertEquals("GET", server.awaitRequest().method)
             val put = server.awaitRequest()
             assertEquals("PUT", put.method)

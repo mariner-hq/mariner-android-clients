@@ -3,7 +3,13 @@ Mariner -- third-party attribution
 
 Mariner uses metadata, artwork, and subtitles from third-party sources. The
 notices below are the same ones shown in the server's in-app About & Credits
-page at /about.
+page at /about. The Android TV client also includes the following library:
+
+QR Code generator library (Java), io.nayuki:qrcodegen 1.8.0
+Copyright (c) Project Nayuki. (MIT License)
+https://www.nayuki.io/page/qr-code-generator-library
+Full license: app-tv/src/main/assets/licenses/nayuki-qrcodegen.txt, packaged
+in both TV APKs as assets/licenses/nayuki-qrcodegen.txt.
 
 TMDb
 ----

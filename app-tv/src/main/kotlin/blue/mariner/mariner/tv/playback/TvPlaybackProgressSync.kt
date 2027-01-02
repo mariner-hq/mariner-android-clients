@@ -1,11 +1,9 @@
 package blue.mariner.mariner.tv.playback
 
 import blue.mariner.mariner.core.api.MarinerError
-import blue.mariner.mariner.core.api.PlaybackSyncRequest
-import blue.mariner.mariner.core.api.PlaybackUpdateRequest
 import blue.mariner.mariner.core.playback.OnlinePlaybackProgress
+import blue.mariner.mariner.core.playback.PlaybackProfile
 import blue.mariner.mariner.core.playback.PlaybackProgressDecision
-import blue.mariner.mariner.core.playback.PlaybackProgressGateway
 import blue.mariner.mariner.core.playback.PlaybackProgressPolicy
 import blue.mariner.mariner.core.playback.PlaybackProgressTrigger
 import blue.mariner.mariner.core.session.SessionSignOutFence
@@ -28,20 +26,26 @@ internal class TvPlaybackProgressSync(
 ) {
     private val policy = PlaybackProgressPolicy()
     private val mutex = Mutex()
-    private var writes: PlaybackWrites? = null
+    private var savedAccount: SessionSignOutFence? = null
     private var epoch: Long = 0L
     private var allowedPreviousFinalEpoch: Long? = null
 
     var online: OnlinePlaybackProgress? = null
         private set
+    var profile: PlaybackProfile? = null
 
     fun reset(itemId: String? = null, account: SessionSignOutFence? = null) {
-        writes = null
+        savedAccount = null
+        profile = null
         online?.invalidate()
         online = if (itemId != null && account != null) {
-            val progress = PlaybackWrites(gateway, account)
-            writes = progress
-            OnlinePlaybackProgress(progress, itemId, account.userId) { isCurrentAccount(account) }
+            OnlinePlaybackProgress(
+                gateway,
+                itemId,
+                account.userId,
+                onAccepted = { savedAccount = account },
+                isCurrent = { isCurrentAccount(account) }
+            )
         } else {
             null
         }
@@ -54,7 +58,7 @@ internal class TvPlaybackProgressSync(
     fun publishAfterSaves(scope: CoroutineScope, changes: TvPlaybackChanges) {
         scope.launch {
             mutex.withLock {
-                writes?.savedAccount?.takeIf(isCurrentAccount)?.let(changes::publish)
+                savedAccount?.takeIf(isCurrentAccount)?.let(changes::publish)
             }
         }
     }
@@ -89,11 +93,13 @@ internal class TvPlaybackProgressSync(
                     return@withLock
                 }
                 if (!isCurrentAccount(account)) return@withLock
-                val decision = policy.decide(positionSeconds, durationSeconds, trigger)
+                val decision = policy.decide(positionSeconds, durationSeconds, trigger, profile)
                 val save = decision as? PlaybackProgressDecision.Save ?: return@withLock
                 try {
-                    online?.save(save, saveEpoch) ?: return@withLock
-                    if (saveEpoch == epoch) policy.onSaveSucceeded(save)
+                    val receipt = online?.save(save, saveEpoch) ?: return@withLock
+                    if (saveEpoch == epoch) {
+                        policy.onSaveSucceeded(save, receipt.completed)
+                    }
                 } catch (cancellation: CancellationException) {
                     throw cancellation
                 } catch (error: MarinerError) {
@@ -106,29 +112,4 @@ internal class TvPlaybackProgressSync(
             }
         }
     }
-}
-
-// OnlinePlaybackProgress.save also returns normally for ignored writes and retired launches.
-private class PlaybackWrites(
-    private val gateway: PlaybackProgressGateway,
-    private val account: SessionSignOutFence
-) : PlaybackProgressGateway by gateway {
-    var savedAccount: SessionSignOutFence? = null
-        private set
-
-    override suspend fun updatePlaybackState(itemId: String, request: PlaybackUpdateRequest) =
-        gateway.updatePlaybackState(itemId, request)?.also {
-            if (it.mediaItemId == itemId) savedAccount = account
-        }
-
-    override suspend fun updatePlaybackSync(itemId: String, request: PlaybackSyncRequest) =
-        gateway.updatePlaybackSync(itemId, request).also {
-            if (
-                it.viewerId == account.userId &&
-                it.state?.mediaItemId == itemId &&
-                (it.outcome == "applied" || it.outcome == "duplicate")
-            ) {
-                savedAccount = account
-            }
-        }
 }
