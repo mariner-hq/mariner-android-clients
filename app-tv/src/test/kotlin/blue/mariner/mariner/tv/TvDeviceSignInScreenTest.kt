@@ -1,14 +1,19 @@
 package blue.mariner.mariner.tv
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Looper
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.lifecycle.Lifecycle
@@ -91,7 +96,11 @@ class TvDeviceSignInScreenTest {
     }
 
     @Test
+    @Config(sdk = [37])
     fun `remote can start without credentials and Back restores username focus`() {
+        val app = shadowOf(context as Application)
+        app.denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
         val back = BackDispatcherFixture()
         val server = "http://192.168.1.5:8096"
         val url = "$server/connect"
@@ -113,6 +122,16 @@ class TvDeviceSignInScreenTest {
         val fields = compose.loginFields(2)
         fields[0].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
         fields[1].assertIsFocused().performKeyInput { pressKey(Key.DirectionDown) }
+        compose.onNodeWithText(context.getString(R.string.tvLogin_useCode))
+            .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
+        val rationale = context.getString(R.string.localNetwork_rationale)
+        compose.waitUntil(5_000) {
+            compose.onAllNodes(hasText(rationale)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNodeWithText(rationale).assertIsDisplayed()
+        assertNull(vm.uiState.value.deviceSignIn)
+        compose.onNodeWithText(context.getString(R.string.localNetwork_cancel)).performClick()
+        app.grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
         compose.onNodeWithText(context.getString(R.string.tvLogin_useCode))
             .assertIsFocused().performKeyInput { pressKey(Key.DirectionCenter) }
         compose.loginFields(0)

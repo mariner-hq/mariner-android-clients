@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">Schildkröte</string>
     <string name="builtinThemes_vaporwaveDescription">Neonpink und Cyan auf dunklem Violett.</string>
     <string name="builtinThemes_vaporwaveName">Neonlicht</string>
+    <string name="localNetwork_allow">Lokalen Netzwerkzugriff erlauben</string>
+    <string name="localNetwork_cancel">Abbrechen</string>
+    <string name="localNetwork_denied">Der lokale Zugriff ist deaktiviert. Versuche es erneut oder erlaube „Geräte in der Nähe“ in den App-Einstellungen von Mariner und verbinde dich erneut.</string>
+    <string name="localNetwork_rationale">Mariner benötigt die Berechtigung „Geräte in der Nähe“, um deinen Server in diesem Netzwerk zu erreichen.</string>
     <string name="nativePlayer_audio">Audio</string>
     <string name="nativePlayer_audioDescription">Audiodeskription</string>
     <string name="nativePlayer_audioFailed">Die gewählte Tonspur konnte nicht gestartet werden. Versuche es erneut oder öffne das Video für die ursprüngliche Tonspur erneut.</string>

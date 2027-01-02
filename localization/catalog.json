@@ -2,6 +2,7 @@
   "app_sections": {
     "app-mobile": [
       "app",
+      "localNetwork",
       "builtinThemes",
       "common",
       "errors",
@@ -29,6 +30,7 @@
     ],
     "app-tv": [
       "app",
+      "localNetwork",
       "builtinThemes",
       "tvCommon",
       "tvErrors",
@@ -1616,6 +1618,12 @@
           "preview": "Video previews created",
           "previewFailed": "Video preview creation failed",
           "previewProgress": "Creating video previews"
+        },
+        "localNetwork": {
+          "allow": "Allow local network access",
+          "rationale": "Mariner needs Nearby devices permission to connect to your server on this network.",
+          "denied": "Local access is off. Try again or allow Nearby devices in Mariner’s app settings, then reconnect.",
+          "cancel": "Cancel"
         }
       }
     },
@@ -3190,6 +3198,12 @@
           "preview": "تم إنشاء معاينات الفيديو",
           "previewFailed": "تعذّر إنشاء معاينات الفيديو",
           "previewProgress": "جارٍ إنشاء معاينات الفيديو"
+        },
+        "localNetwork": {
+          "allow": "السماح بالوصول إلى الشبكة المحلية",
+          "rationale": "يحتاج Mariner إلى إذن الأجهزة القريبة للاتصال بخادمك على هذه الشبكة.",
+          "denied": "الوصول المحلي متوقف. حاول مجددًا أو اسمح بالوصول إلى الأجهزة القريبة في إعدادات تطبيق Mariner ثم أعد الاتصال.",
+          "cancel": "إلغاء"
         }
       }
     },
@@ -4764,6 +4778,12 @@
           "preview": "Videovorschauen erstellt",
           "previewFailed": "Videovorschauen konnten nicht erstellt werden",
           "previewProgress": "Videovorschauen werden erstellt"
+        },
+        "localNetwork": {
+          "allow": "Lokalen Netzwerkzugriff erlauben",
+          "rationale": "Mariner benötigt die Berechtigung „Geräte in der Nähe“, um deinen Server in diesem Netzwerk zu erreichen.",
+          "denied": "Der lokale Zugriff ist deaktiviert. Versuche es erneut oder erlaube „Geräte in der Nähe“ in den App-Einstellungen von Mariner und verbinde dich erneut.",
+          "cancel": "Abbrechen"
         }
       }
     },
@@ -6338,6 +6358,12 @@
           "preview": "Vistas previas de vídeo creadas",
           "previewFailed": "No se pudieron crear las vistas previas de vídeo",
           "previewProgress": "Creando vistas previas de vídeo"
+        },
+        "localNetwork": {
+          "allow": "Permitir acceso a la red local",
+          "rationale": "Mariner necesita el permiso Dispositivos cercanos para conectarse a tu servidor en esta red.",
+          "denied": "El acceso local está desactivado. Vuelve a intentarlo o permite Dispositivos cercanos en los ajustes de Mariner y vuelve a conectarte.",
+          "cancel": "Cancelar"
         }
       }
     },
@@ -7912,6 +7938,12 @@
           "preview": "Aperçus vidéo créés",
           "previewFailed": "Échec de la création des aperçus vidéo",
           "previewProgress": "Création des aperçus vidéo"
+        },
+        "localNetwork": {
+          "allow": "Autoriser l’accès au réseau local",
+          "rationale": "Mariner a besoin de l’autorisation « Appareils à proximité » pour se connecter à votre serveur sur ce réseau.",
+          "denied": "L’accès local est désactivé. Réessayez ou autorisez les appareils à proximité dans les paramètres de Mariner, puis reconnectez-vous.",
+          "cancel": "Annuler"
         }
       }
     },
@@ -9486,6 +9518,12 @@
           "preview": "Prévias de vídeo criadas",
           "previewFailed": "Falha ao criar prévias de vídeo",
           "previewProgress": "Criando prévias de vídeo"
+        },
+        "localNetwork": {
+          "allow": "Permitir acesso à rede local",
+          "rationale": "O Mariner precisa da permissão Dispositivos próximos para se conectar ao seu servidor nesta rede.",
+          "denied": "O acesso local está desativado. Tente novamente ou permita Dispositivos próximos nas configurações do Mariner e conecte-se novamente.",
+          "cancel": "Cancelar"
         }
       }
     }

@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">Tortuga</string>
     <string name="builtinThemes_vaporwaveDescription">Rosa y cian fluorescentes sobre violeta oscuro.</string>
     <string name="builtinThemes_vaporwaveName">Neón</string>
+    <string name="localNetwork_allow">Permitir acceso a la red local</string>
+    <string name="localNetwork_cancel">Cancelar</string>
+    <string name="localNetwork_denied">El acceso local está desactivado. Vuelve a intentarlo o permite Dispositivos cercanos en los ajustes de Mariner y vuelve a conectarte.</string>
+    <string name="localNetwork_rationale">Mariner necesita el permiso Dispositivos cercanos para conectarse a tu servidor en esta red.</string>
     <string name="nativePlayer_audio">Audio</string>
     <string name="nativePlayer_audioDescription">Audiodescripción</string>
     <string name="nativePlayer_audioFailed">No se pudo iniciar el audio seleccionado. Reintenta o vuelve a abrir el vídeo para recuperar la pista original.</string>

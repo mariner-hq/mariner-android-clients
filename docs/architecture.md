@@ -240,6 +240,15 @@ deletion gets a distinct empty string so its delayed echo preserves newer input.
 External replacements and clears update the editor. Mobile and TV check password presence at
 submit time, including edits since the last rendered state.
 
+On Android 17 or later, `LocalNetwork` checks permission and the active route
+before password or TV code sign-in. It recognizes local names without mDNS
+and resolves other hosts on an IO dispatcher, including split DNS. VPN and
+cellular transports bypass the prompt. Address classification is a hint;
+Android enforces access on the actual route. `LocalNetworkAccess` keeps the
+pending action in memory until approval or dismissal. Session restore keeps
+its optimistic offline behavior. A signed-in local server gets a nonmodal
+access action on resume, without requesting permission in the background.
+
 Login exposes server/username/password fields, remembered address, cleartext
 warning, inline errors and typed session notices. Field prompts use the shared
 muted theme token like the Apple sign-in hints. While the keyboard is visible,
@@ -1174,6 +1183,12 @@ completion progress writes only from Ready with a valid active player, and
 Android Application lifecycle policy that parks active Loading/Ready playback,
 ends HLS best-effort, resumes active playback at the preserved anchor, restores
 paused playback without autoplay, and preserves Failed/Ended screens unchanged.
+TV playback exposes Android media controls through a framework `MediaSession`.
+The session reports content time and title, keeping private stream addresses
+out of system metadata. Remote commands use the same seek and playback
+controller as the on-screen controls. When another app interrupts audio,
+on-demand video waits for explicit Play before resuming.
+
 Each TV playback attempt owns one job for preparation and collectors.
 Marker reads belong to the item across attempts. Both shells share marker
 decoding and bounded polling in `core:playback`. TV waits for Ready and pauses

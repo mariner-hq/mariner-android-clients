@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">السلحفاة</string>
     <string name="builtinThemes_vaporwaveDescription">وردي وسماوي متوهجان على خلفية بنفسجية داكنة.</string>
     <string name="builtinThemes_vaporwaveName">أضواء النيون</string>
+    <string name="localNetwork_allow">السماح بالوصول إلى الشبكة المحلية</string>
+    <string name="localNetwork_cancel">إلغاء</string>
+    <string name="localNetwork_denied">الوصول المحلي متوقف. حاول مجددًا أو اسمح بالوصول إلى الأجهزة القريبة في إعدادات تطبيق Mariner ثم أعد الاتصال.</string>
+    <string name="localNetwork_rationale">يحتاج Mariner إلى إذن الأجهزة القريبة للاتصال بخادمك على هذه الشبكة.</string>
     <string name="nativePlayer_audio">الصوت</string>
     <string name="nativePlayer_audioDescription">وصف صوتي</string>
     <string name="nativePlayer_audioFailed">تعذّر تشغيل الصوت المحدد. أعد المحاولة أو افتح الفيديو مجددًا لاستعادة المسار الأصلي.</string>

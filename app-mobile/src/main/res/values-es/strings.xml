@@ -615,6 +615,10 @@
     <string name="home_title">Inicio</string>
     <string name="home_unknownTitle">Sin título</string>
     <string name="home_upNext">A continuación</string>
+    <string name="localNetwork_allow">Permitir acceso a la red local</string>
+    <string name="localNetwork_cancel">Cancelar</string>
+    <string name="localNetwork_denied">El acceso local está desactivado. Vuelve a intentarlo o permite Dispositivos cercanos en los ajustes de Mariner y vuelve a conectarte.</string>
+    <string name="localNetwork_rationale">Mariner necesita el permiso Dispositivos cercanos para conectarse a tu servidor en esta red.</string>
     <string name="login_changeServer">Cambiar servidor</string>
     <string name="login_cleartextWarning">Conecta mediante HTTP sin cifrar. Las credenciales se envían sin cifrado.</string>
     <string name="login_connect">Conectar</string>

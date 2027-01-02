@@ -29,11 +29,15 @@ enforced_by:
    Neither TV store variant initializes WorkManager or packages the offline
    database. Review changes to TV permissions and startup initializers against
    the merged release manifests.
+7. Both shells declare `ACCESS_LOCAL_NETWORK` for target 37. Only request it
+   on Android 17 or newer after explaining local server access. Restoring
+   a session must never launch a permission request or block offline use.
 
 ## Enforcement
 
-- `scripts/adr/guards/adr-001.sh` checks required modules, app-to-core
-  dependencies and that core modules do not depend on app modules.
+- `scripts/adr/guards/adr-001.sh` checks both local network declarations,
+  required modules, app-to-core dependencies and that core modules do not
+  depend on app modules.
 - `scripts/verify/release-build.sh` checks both TV release manifests for
   permission and startup changes, including transitive dependencies.
 

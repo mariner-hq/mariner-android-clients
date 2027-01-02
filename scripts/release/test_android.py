@@ -42,6 +42,18 @@ class AndroidReleaseTest(unittest.TestCase):
         self.assertIn("environment: android-release", workflow)
         self.assertIn("sha256sum --strict -c SHA256SUMS", workflow)
         self.assertIn("--prerelease --latest=false", workflow)
+        self.assertIn("production_rehearsal:", triggers)
+        self.assertIn('test "$CONFLICT" != true', workflow)
+        sign, publish = workflow.split("\n  publish:\n")
+        for upload in sign.split("uses: actions/upload-artifact@")[1:]:
+            self.assertIn("if: github.event_name == 'push' || inputs.publish", upload.split("with:")[0])
+        self.assertIn("if: github.event_name == 'push' || inputs.publish", publish)
+        self.assertNotIn("secrets.", publish)
+        self.assertNotIn(".aab", publish)
+        self.assertIn("uses: actions/attest@", publish)
+        self.assertIn("SBOM.cdx.json SIGNING-CERTIFICATE.txt", publish)
+        self.assertIn("store_archive.py seal", sign)
+        self.assertNotIn("path: store", sign)
 
 
 if __name__ == "__main__":

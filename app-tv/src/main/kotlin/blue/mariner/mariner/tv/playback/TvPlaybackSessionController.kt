@@ -74,10 +74,19 @@ internal class TvPlaybackSessionController(
     private var generation = 0L
     private var reader: TvPlaybackHlsReader? = null
     private var playerActive = false
+    private val transport = TvPlaybackTransport(
+        context,
+        engine,
+        ::seekTo,
+        ::absolutePositionMs,
+        ::stopTransport,
+        ::saveReadyPosition,
+        ::publishState
+    ) { !closed && !backgrounded && isCurrentAccount(observedAccount) }
     private var buffering = false
     private var backgrounded = false
     private var parkedPlayIntent: Boolean? = null
-    private var playIntent = false
+    private val playIntent get() = transport.playIntent
     private var retryPlayIntent = true
     private var plan: PlaybackPlan? = null
     private var probe: PlaybackProbeSummary? = null
@@ -148,15 +157,16 @@ internal class TvPlaybackSessionController(
     }
 
     fun togglePlayPause() {
-        if (closed || machine.phase != PlaybackPhase.Ready) return
-        if (playIntent) {
-            playIntent = false
-            engine.pause()
-            requestProgressSave(scope, PlaybackProgressTrigger.Final)
-        } else {
-            playIntent = true
-            engine.play()
-        }
+        if (closed || backgrounded) return
+        if (transport.stopped) return startAttempt()
+        if (machine.phase == PlaybackPhase.Ready) transport.toggle()
+    }
+
+    private fun stopTransport() {
+        saveReadyPosition()
+        if (!stopAttempt(pause = true)) return
+        transport.stopped = true
+        machine.apply(PlaybackPhaseEvent.Reset)
         publishState()
     }
 
@@ -167,6 +177,11 @@ internal class TvPlaybackSessionController(
     }
 
     fun seekTo(positionMs: Long) {
+        if (transport.stopped && !closed && !backgrounded) {
+            val limit = durationMs().takeIf { it > 0 } ?: Long.MAX_VALUE
+            chosenStartPositionMs = positionMs.coerceIn(0L, limit)
+            return publishState()
+        }
         if (closed || machine.phase != PlaybackPhase.Ready) return
         val (target, relative) = timeline.seek(mode ?: return, positionMs)
         if (relative == null) {
@@ -228,7 +243,7 @@ internal class TvPlaybackSessionController(
         if (!stopAttempt()) return
         val id = generation
         unauthorizedRouted = false
-        playIntent = playWhenReady && !backgrounded
+        transport.playIntent = playWhenReady && !backgrounded
         mode = null
         chosenStartPositionMs = fixedStart
         plan = cached?.plan
@@ -284,6 +299,8 @@ internal class TvPlaybackSessionController(
         }
         if (!current()) return
         playerActive = true
+        transport.attach()
+        if (!current()) return
         val start = if (mode == PlaybackMode.Direct) resolved.resumeMs else 0L
         engine.prepare(request, start, playIntent && !backgrounded)
         if (current()) publishState()
@@ -321,7 +338,6 @@ internal class TvPlaybackSessionController(
         attempt = null
         reader = null
         buffering = false
-        playIntent = false
         parkedPlayIntent = null
         try {
             if (playerActive) {
@@ -330,6 +346,7 @@ internal class TvPlaybackSessionController(
                 engine.release()
             }
         } finally {
+            transport.release()
             previous?.cancel()
             previousReader?.close()
         }
@@ -366,12 +383,7 @@ internal class TvPlaybackSessionController(
         retryPlayIntent = resolver.audio.manualPlan == null || playIntent
         saveReadyPosition()
         if (!stopAttempt()) return
-        val failure = if (audioFailure) {
-            context.getString(R.string.nativePlayer_audioFailed)
-        } else {
-            message
-        }
-        machine.apply(PlaybackPhaseEvent.Fail(failure))
+        machine.apply(PlaybackPhaseEvent.Fail(context.tvAttemptFailure(audioFailure, message)))
         publishState()
     }
 
@@ -406,23 +418,20 @@ internal class TvPlaybackSessionController(
                 markers.setReady(true)
             }
             TvPlaybackEngineEvent.Buffering -> buffering = true
-            TvPlaybackEngineEvent.Playing -> playIntent = true
+            TvPlaybackEngineEvent.Playing -> if (!playIntent) engine.pause()
             TvPlaybackEngineEvent.Paused -> {
-                playIntent = false
+                if (engine.isPlaying()) return
+                transport.paused()
                 buffering = false
             }
             TvPlaybackEngineEvent.Ended -> {
                 markers.setReady(false)
                 machine.apply(PlaybackPhaseEvent.End)
                 buffering = false
-                playIntent = false
                 val endPosition = durationMs().takeIf { it > 0L } ?: absolutePositionMs()
                 chosenStartPositionMs = endPosition
                 requestProgressSave(cleanupScope, PlaybackProgressTrigger.Final, endPosition)
-                val endedReader = reader
-                reader = null
-                attempt?.cancel()
-                endedReader?.close()
+                if (!stopAttempt()) return
             }
             is TvPlaybackEngineEvent.Failed -> return handleEngineFailure(event)
         }
@@ -439,12 +448,7 @@ internal class TvPlaybackSessionController(
             startAttempt(playIntent, fallback)
             return
         }
-        val message = when (event.statusCode) {
-            404, 416 -> context.getString(R.string.tvPlayback_errorUnavailable)
-            422 -> context.getString(R.string.tvPlayback_errorNotPlayable)
-            else -> context.getString(R.string.tvPlayback_errorMessage)
-        }
-        failPlayback(message)
+        failPlayback(context.tvPlaybackFailure(event.statusCode))
     }
 
     private fun requestProgressSave(
@@ -465,7 +469,7 @@ internal class TvPlaybackSessionController(
     }
 
     private fun publishState() {
-        mutableState.value = tvPlaybackUiState(
+        val state = tvPlaybackUiState(
             itemId = currentItemId,
             title = currentTitle,
             phase = machine.phase,
@@ -478,6 +482,7 @@ internal class TvPlaybackSessionController(
             audio = resolver.audio,
             markers = markers
         )
+        mutableState.value = transport.update(state)
     }
 
     private fun absolutePositionMs(): Long =

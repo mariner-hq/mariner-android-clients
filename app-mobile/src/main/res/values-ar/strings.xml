@@ -615,6 +615,10 @@
     <string name="home_title">الرئيسية</string>
     <string name="home_unknownTitle">بلا عنوان</string>
     <string name="home_upNext">التالي</string>
+    <string name="localNetwork_allow">السماح بالوصول إلى الشبكة المحلية</string>
+    <string name="localNetwork_cancel">إلغاء</string>
+    <string name="localNetwork_denied">الوصول المحلي متوقف. حاول مجددًا أو اسمح بالوصول إلى الأجهزة القريبة في إعدادات تطبيق Mariner ثم أعد الاتصال.</string>
+    <string name="localNetwork_rationale">يحتاج Mariner إلى إذن الأجهزة القريبة للاتصال بخادمك على هذه الشبكة.</string>
     <string name="login_changeServer">تغيير الخادم</string>
     <string name="login_cleartextWarning">يتصل هذا الجهاز عبر HTTP غير مشفّر. تُرسل بيانات الدخول دون تشفير.</string>
     <string name="login_connect">اتصال</string>

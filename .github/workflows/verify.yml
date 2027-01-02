@@ -39,16 +39,22 @@ jobs:
         uses: gradle/actions/wrapper-validation@748248ddd2a24f49513d8f472f81c3a07d4d50e1 # v4.4.4
       - name: Run all verification gates
         run: bash scripts/verify.sh --all
-      - name: Rehearse APK signing with a disposable key
+      - name: Rehearse APK and bundle signing with disposable keys
         if: inputs.stage_apks
         run: python3 -B scripts/release/rehearse.py
-      - name: Stage verified unsigned APKs
+      - name: Inventory the release runtime dependencies
+        if: inputs.stage_apks
+        run: python3 -B scripts/release/sbom.py build/release/SBOM.cdx.json
+      - name: Stage verified unsigned builds and inventory
         if: inputs.stage_apks
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: unsigned-apks
+          name: unsigned-builds
           path: |
             app-mobile/build/outputs/apk/release/*-unsigned.apk
             app-tv/build/outputs/apk/*/release/*-unsigned.apk
+            app-mobile/build/outputs/bundle/release/*.aab
+            app-tv/build/outputs/bundle/playstoreRelease/*.aab
+            build/release/SBOM.cdx.json
           if-no-files-found: error
           retention-days: 1

@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
+import blue.mariner.mariner.tv.localServerAccess
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -41,6 +42,7 @@ fun TvLoginRoute(
     viewModel: TvLoginViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val access = localServerAccess(state.serverAddress)
     LifecycleStartEffect(viewModel) {
         viewModel.onLoginStarted()
         onStopOrDispose { viewModel.onLoginStopped() }
@@ -60,10 +62,10 @@ fun TvLoginRoute(
             onClearSessionNotice()
             viewModel.onPasswordChange(it)
         },
-        onConnect = viewModel::submit,
+        onConnect = { access.connect(viewModel::submit) },
         onStartDeviceSignIn = {
             onClearSessionNotice()
-            viewModel.startDeviceSignIn()
+            access.connect(viewModel::startDeviceSignIn)
         },
         onCancelDeviceSignIn = viewModel::cancelDeviceSignIn,
         onContinueFromServer = viewModel::continueFromServer

@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">Turtle</string>
     <string name="builtinThemes_vaporwaveDescription">Neon pink and cyan on deep violet.</string>
     <string name="builtinThemes_vaporwaveName">Vaporwave</string>
+    <string name="localNetwork_allow">Allow local network access</string>
+    <string name="localNetwork_cancel">Cancel</string>
+    <string name="localNetwork_denied">Local access is off. Try again or allow Nearby devices in Mariner’s app settings, then reconnect.</string>
+    <string name="localNetwork_rationale">Mariner needs Nearby devices permission to connect to your server on this network.</string>
     <string name="nativePlayer_audio">Audio</string>
     <string name="nativePlayer_audioDescription">Audio description</string>
     <string name="nativePlayer_audioFailed">Couldn’t start the selected audio. Retry or reopen the video to restore the original track.</string>

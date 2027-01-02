@@ -1,12 +1,17 @@
 package blue.mariner.mariner.login
 
+import android.Manifest
+import android.app.Application
 import android.content.Context
+import android.net.ConnectivityManager
+import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,10 +21,12 @@ import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.test.core.app.ApplicationProvider
 import blue.mariner.mariner.R
 import blue.mariner.mariner.core.api.MarinerError
+import blue.mariner.mariner.core.design.MarinerSecondaryButton
 import blue.mariner.mariner.core.design.MarinerTheme
 import blue.mariner.mariner.core.session.InMemoryServerAddressPreferences
 import blue.mariner.mariner.core.testing.BackDispatcherFixture
 import blue.mariner.mariner.core.testing.MainDispatcherRule
+import blue.mariner.mariner.localServerAccess
 import java.net.UnknownHostException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,6 +34,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -54,6 +62,70 @@ class LoginRouteFlowTest {
                 MarinerTheme { LoginRoute(viewModel = viewModel) }
             }
         }
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun `local password sign in explains access and cancel keeps the form editable`() {
+        shadowOf(context as Application).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
+        viewModel.onServerAddressChange("https://media.local")
+        viewModel.onUsernameChange("alex")
+        viewModel.onPasswordChange("secret")
+        showRoute()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect)).performClick()
+        val rationale = context.getString(R.string.localNetwork_rationale)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText(rationale)).fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(rationale).assertIsDisplayed()
+        composeRule.onNodeWithText(context.getString(R.string.localNetwork_cancel)).performClick()
+        composeRule.onNodeWithText(rationale).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect)).assertIsEnabled()
+        assertEquals(0, gateway.signInCalls)
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun `restored local session offers permission alongside offline controls`() {
+        shadowOf(context as Application).denyPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        shadowOf(context.getSystemService(ConnectivityManager::class.java)).clearAllNetworks()
+        var offlineClicks = 0
+        composeRule.setContent {
+            MarinerTheme {
+                Column {
+                    localServerAccess("http://192.168.1.5", signedIn = true)
+                    MarinerSecondaryButton("Downloads", { offlineClicks++ })
+                }
+            }
+        }
+        val allow = context.getString(R.string.localNetwork_allow)
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText(allow)).fetchSemanticsNodes().isNotEmpty()
+        }
+        val why = composeRule.onNodeWithText(context.getString(R.string.localNetwork_rationale))
+        why.assertDoesNotExist()
+        composeRule.onNodeWithText(allow).performClick()
+        composeRule.waitUntil(5_000) {
+            composeRule.onAllNodes(hasText(context.getString(R.string.localNetwork_rationale)))
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(context.getString(R.string.localNetwork_cancel)).performClick()
+        why.assertDoesNotExist()
+        composeRule.onNodeWithText("Downloads").performClick()
+        composeRule.runOnIdle { assertEquals(1, offlineClicks) }
+    }
+
+    @Test
+    @Config(sdk = [35])
+    fun `older devices submit local passwords without a permission prompt`() {
+        viewModel.onServerAddressChange("https://media.local")
+        viewModel.onUsernameChange("alex")
+        viewModel.onPasswordChange("secret")
+        showRoute()
+        composeRule.onNodeWithText(context.getString(R.string.login_connect)).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, gateway.signInCalls)
     }
 
     @Test

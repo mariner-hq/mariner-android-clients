@@ -19,9 +19,10 @@ under those terms.
 ## Android RC integration
 
 Maintainers integrating Android RC checkpoints run `bash scripts/verify.sh --all`
-locally and publish the tested tree directly to `feature/android-v1-rc`.
+locally and publish the tested tree directly to `main`.
 Use a signed fast-forward update and verify the parent and tree afterward.
-Reserve `main` for final review.
+Ordinary pushes run verification only. The maintainer provisions the protected
+signing environment with `./scripts/release/setup.sh`.
 
 Change both `mariner.versionName` and `mariner.versionCode` in
 `gradle.properties` for a new release. Follow the [release guide](docs/release.md)

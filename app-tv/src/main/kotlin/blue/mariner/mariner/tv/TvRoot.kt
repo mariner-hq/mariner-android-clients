@@ -1,6 +1,7 @@
 package blue.mariner.mariner.tv
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Surface
@@ -45,12 +46,15 @@ fun TvRoot(appViewModel: TvAppViewModel = hiltViewModel()) {
                 sessionNotice = current.noticeMessage,
                 onClearSessionNotice = appViewModel::clearNotice
             )
-            is TvAppUiState.SignedIn -> TvSignedInShell(
-                profile = current.profile,
-                noticeMessage = current.noticeMessage,
-                onDismissNotice = appViewModel::clearNotice,
-                onSignOut = appViewModel::signOut
-            )
+            is TvAppUiState.SignedIn -> Column(Modifier.fillMaxSize()) {
+                localServerAccess(current.profile.serverUrl, signedIn = true)
+                TvSignedInShell(
+                    profile = current.profile,
+                    noticeMessage = current.noticeMessage,
+                    onDismissNotice = appViewModel::clearNotice,
+                    onSignOut = appViewModel::signOut
+                )
+            }
         }
     }
 }

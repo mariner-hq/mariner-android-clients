@@ -2,13 +2,20 @@
 
 The ADR-013 guard runs `python3 -B scripts/release/test_android.py` to
 check release triggers, tag formats, package identity and missing artifacts.
+Companion tests exercise the Play signing checks, sealed archive rejection,
+key backup and environment safeguards, and CycloneDX dependency graphs.
 After `bash scripts/verify.sh --all`, `python3 -B scripts/release/rehearse.py`
-checks all three APKs with a temporary key. It tests rejection of a mismatched
-certificate, verifies the successful signatures and checksums, and removes
-the key and test outputs. The manual release workflow runs the same rehearsal.
+checks all three APKs and two bundles with separate temporary keys. It tests
+wrong signers, unsigned entries, encryption and recovery, then removes the
+keys and outputs. The release workflow runs the same rehearsal and exports
+the release runtime graphs with `python3 -B scripts/release/sbom.py build/release/SBOM.cdx.json`.
 See the [release guide](release.md) for publication and signing requirements.
 
 ## Test strategy
+
+Both TV flavors exercise launcher artwork at TV density, media session
+transport commands and audio focus loss. Verify actual launcher placement,
+voice remote commands and interruptions on Fire TV before store submission.
 
 ADR-004 reserves `*Fixture.kt` and `*Fixtures.kt` for shared test setup
 that can stand alone without a test method. Each module needs an annotated
@@ -77,6 +84,9 @@ that crosses the cap.
 - Search and Library use `SearchLibraryShellFixture` for the navigation host
   and visible artwork checks. Search owns its IME and request gates, while
   Library drives refresh through `LibraryRefreshFixture`.
+- `LocalNetworkTest` covers local names, split DNS, IPv4 and IPv6 boundaries
+  and loopback. `LocalNetworkAccessTest` checks rationale, denial, explicit
+  retry, dismissal and nonmodal access for restored sessions.
 - Mobile login tests share `LoginFormFixture` for field and keyboard
   interactions and `LoginSessionFixture` for sign-in and restore behavior.
   `LoginStateFixture` supplies invalid server addresses and checks that

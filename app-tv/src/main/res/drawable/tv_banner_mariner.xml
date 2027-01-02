@@ -1,0 +1,44 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="160dp"
+    android:height="90dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="@color/mariner_primary_container"
+        android:pathData="M0,0 H320 V180 H0 Z" />
+
+    <!-- Port Light, in the same 100-unit coordinates as core:design's ic_port_light. -->
+    <group
+        android:scaleX="0.76"
+        android:scaleY="0.76"
+        android:translateX="26"
+        android:translateY="52">
+        <path
+            android:fillColor="@color/mariner_port_light"
+            android:pathData="M17,29 L31,16 L45,29 V33 H17 Z M21,51 H41 L46,78 H16 Z M11,82 H52 L58,89 H5 Z" />
+        <path
+            android:fillColor="@color/mariner_port_light_glow"
+            android:pathData="M25,38 H37 V46 H25 Z M47,12 L95,39 Q99,42 95,45 L47,72 Z" />
+        <path
+            android:fillColor="@color/mariner_port_light"
+            android:pathData="M47,12 L95,39 Q97,40 97,42 H47 Z" />
+    </group>
+
+    <!-- Original Mariner lettering. All shipped locales use this spelling. -->
+    <path
+        android:name="Mariner"
+        android:strokeColor="@color/mariner_port_light_glow"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="6"
+        android:pathData="M115,105 V75 L129,97 L143,75 V105
+            M172,84 V105 M172,94.5 A10,11 0,1 1,152,94.5 A10,11 0,1 1,172,94.5 Z
+            M182,84 V105 M182,95 Q183,83 193,83
+            M201,84 V105
+            M211,84 V105 M211,94 C211,80 230,79 230,92 V105
+            M239,94 H259 C259,79 239,79 239,94 C239,105 249,109 257,103
+            M268,84 V105 M268,95 Q269,83 279,83" />
+    <path
+        android:fillColor="@color/mariner_port_light_glow"
+        android:pathData="M197.5,74 A3.5,3.5 0,1 1,204.5,74 A3.5,3.5 0,1 1,197.5,74 Z" />
+</vector>

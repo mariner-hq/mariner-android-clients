@@ -11,6 +11,8 @@ object ServerAddress {
 
     fun normalize(raw: String): String? = parse(raw)?.normalized
 
+    internal fun host(raw: String): String? = parse(raw)?.url?.host
+
     /**
      * The normalized effective address when it will use plain HTTP, including
      * schemes inferred for hosts entered without one. Returns null for HTTPS,

@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">Tortue</string>
     <string name="builtinThemes_vaporwaveDescription">Du rose et du cyan fluo sur un fond violet profond.</string>
     <string name="builtinThemes_vaporwaveName">Néons</string>
+    <string name="localNetwork_allow">Autoriser l’accès au réseau local</string>
+    <string name="localNetwork_cancel">Annuler</string>
+    <string name="localNetwork_denied">L’accès local est désactivé. Réessayez ou autorisez les appareils à proximité dans les paramètres de Mariner, puis reconnectez-vous.</string>
+    <string name="localNetwork_rationale">Mariner a besoin de l’autorisation « Appareils à proximité » pour se connecter à votre serveur sur ce réseau.</string>
     <string name="nativePlayer_audio">Audio</string>
     <string name="nativePlayer_audioDescription">Audiodescription</string>
     <string name="nativePlayer_audioFailed">Impossible de démarrer la piste choisie. Réessayez ou rouvrez la vidéo pour rétablir la piste initiale.</string>

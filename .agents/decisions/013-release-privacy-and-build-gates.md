@@ -38,6 +38,11 @@ enforced_by:
    workflow calls the local Verify workflow, checks package and version
    identity, and signs in a separate environment. Only the publication
    job may write repository contents. RC tags produce prereleases.
+7. **Store delivery.** Verify builds both Google Play bundles. Sign them
+   with a separate upload key. Transfer signed bundles only inside an
+   encrypted archive; its private key stays outside CI. Attest public
+   assets and sealed delivery. A production rehearsal must discard all
+   signed outputs without creating a tag or publishing a release.
 
 ## Enforcement
 
@@ -45,7 +50,9 @@ enforced_by:
   read-only permissions, pinned action SHAs, `--all` invocation, upstream
   drift workflow, release runbook sections, tag and APK checks, publication
   triggers and privacy baseline. Same-commit local calls to Verify are allowed.
-- `scripts/verify/release-build.sh` -- compiles every release variant unsigned.
+- `scripts/verify/release-build.sh` -- compiles every APK and both Play
+  bundles unsigned and checks bundle identity. The ADR guard exercises
+  delivery, provisioning, inventory and workflow policy tests.
 
 ## Consequences
 

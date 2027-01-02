@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the real guard against isolated copies of the module build scripts.
+# Exercise the real guard against isolated module build scripts and app manifests.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 root="$(mktemp -d)"
@@ -7,7 +7,7 @@ trap 'rm -rf "$root"' EXIT
 mkdir -p "$root/scripts/adr/guards"
 cp scripts/adr/guards/{lib,adr-001}.sh "$root/scripts/adr/guards/"
 cp scripts/adr/guards/project-dependencies.py "$root/scripts/adr/guards/"
-for file in app-*/build.gradle.kts core/*/build.gradle.kts; do
+for file in app-*/build.gradle.kts core/*/build.gradle.kts app-*/src/main/AndroidManifest.xml; do
   mkdir -p "$root/${file%/*}"
   cp "$file" "$root/$file"
 done
@@ -28,6 +28,15 @@ check() {
 
 failed=0
 bash "$guard" >/dev/null
+for shell in app-mobile app-tv; do
+  file="$shell/src/main/AndroidManifest.xml"
+  sed '/android.permission.ACCESS_LOCAL_NETWORK/d' "$file" > "$root/$file"
+  if output="$(bash "$guard" 2>&1)" || [[ "$output" != *"$shell needs Android 17"* ]]; then
+    echo "Missing local network permission in $shell: unexpected guard result: $output" >&2
+    failed=1
+  fi
+  cp "$file" "$root/$file"
+done
 check core/design 'api(project( path = ":app-mobile" ))' ':core:design -> :app-mobile'
 check core/api 'add("implementation", project(
     ":app-tv",

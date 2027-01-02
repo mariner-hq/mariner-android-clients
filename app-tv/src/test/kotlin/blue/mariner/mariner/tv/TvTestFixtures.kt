@@ -457,6 +457,8 @@ internal class FakeTvPlaybackEngine : TvPlaybackEngine {
 
     override fun isPlaying(): Boolean = playing
 
+    override fun playbackSpeed(): Float = 1f
+
     override fun createSurface(context: Context): View = View(context)
 
     override fun detachSurface(surface: View) = Unit

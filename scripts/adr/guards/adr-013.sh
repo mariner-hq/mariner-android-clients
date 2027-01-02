@@ -9,6 +9,10 @@ grep -q 'release-build' scripts/adr/guards/adr-008.sh || fail "ADR-008 guard mus
 require_file .github/workflows/verify.yml
 require_file .github/workflows/release.yml
 python3 -B scripts/release/test_android.py || fail "Android release policy checks failed"
+for suite in bundles sbom store_archive provision; do
+  python3 -B "scripts/release/test_${suite}.py" || fail "Release $suite checks failed"
+done
+bash -n scripts/release/setup.sh
 require_file .github/workflows/upstream-contract.yml
 grep -q 'contents: read' .github/workflows/verify.yml || fail "CI must request read-only contents"
 grep -q 'scripts/verify.sh --all' .github/workflows/verify.yml || fail "CI must run verify.sh --all"

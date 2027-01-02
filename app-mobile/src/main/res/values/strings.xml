@@ -615,6 +615,10 @@
     <string name="home_title">Home</string>
     <string name="home_unknownTitle">Untitled</string>
     <string name="home_upNext">Up next</string>
+    <string name="localNetwork_allow">Allow local network access</string>
+    <string name="localNetwork_cancel">Cancel</string>
+    <string name="localNetwork_denied">Local access is off. Try again or allow Nearby devices in Mariner’s app settings, then reconnect.</string>
+    <string name="localNetwork_rationale">Mariner needs Nearby devices permission to connect to your server on this network.</string>
     <string name="login_changeServer">Change server</string>
     <string name="login_cleartextWarning">Connects over unencrypted HTTP. Credentials are sent without encryption.</string>
     <string name="login_connect">Connect</string>

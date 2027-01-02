@@ -27,6 +27,8 @@ interface TvPlaybackEngine : NativeSettingsProvider {
 
     fun isPlaying(): Boolean
 
+    fun playbackSpeed(): Float
+
     fun createSurface(context: Context): View
 
     fun detachSurface(surface: View)

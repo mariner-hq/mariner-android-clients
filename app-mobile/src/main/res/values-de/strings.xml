@@ -615,6 +615,10 @@
     <string name="home_title">Start</string>
     <string name="home_unknownTitle">Ohne Titel</string>
     <string name="home_upNext">Als Nächstes</string>
+    <string name="localNetwork_allow">Lokalen Netzwerkzugriff erlauben</string>
+    <string name="localNetwork_cancel">Abbrechen</string>
+    <string name="localNetwork_denied">Der lokale Zugriff ist deaktiviert. Versuche es erneut oder erlaube „Geräte in der Nähe“ in den App-Einstellungen von Mariner und verbinde dich erneut.</string>
+    <string name="localNetwork_rationale">Mariner benötigt die Berechtigung „Geräte in der Nähe“, um deinen Server in diesem Netzwerk zu erreichen.</string>
     <string name="login_changeServer">Server ändern</string>
     <string name="login_cleartextWarning">Verbindung über unverschlüsseltes HTTP. Anmeldedaten werden ohne Verschlüsselung gesendet.</string>
     <string name="login_connect">Verbinden</string>

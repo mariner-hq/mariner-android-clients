@@ -139,6 +139,8 @@ abstract class Media3PlayerEngine protected constructor(
 
     fun isPlaying(): Boolean = player?.isPlaying == true
 
+    fun playbackSpeed(): Float = player?.playbackParameters?.speed ?: 1f
+
     fun createSurface(context: Context): View {
         val view = PlayerView(context).apply {
             useController = false

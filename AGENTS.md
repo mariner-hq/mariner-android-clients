@@ -191,6 +191,7 @@ with an ADR amendment.
 - For Android RC work, run focused checks during iteration and
   `bash scripts/verify.sh --all` once per integration checkpoint. Report the
   gates that passed. Publish the exact verified tree directly to
-  `feature/android-v1-rc` with a signed, fast-forward commit. Check the
-  remote parent, tree and signature. Leave `main` for final review.
-  No intermediate PR or CI wait is needed.
+  `main` with a signed, fast-forward commit. Check the remote parent, tree
+  and signature. For signing, enrollment or publication read `docs/release.md`.
+  The maintainer runs the interactive key setup. Require explicit approval
+  before creating a release tag or publishing.

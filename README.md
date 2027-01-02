@@ -42,6 +42,11 @@ Start a film on your TV, pick it up on your phone or save a few episodes for the
 3. Enter the server address, including `https://`, and sign in. Choose Done after typing your password, or press Enter on TV. Use HTTPS whenever possible. Plain HTTP sends credentials and media unencrypted.
 4. On TV with server 0.6.0, you can also sign in by code. Scan the QR code or open the displayed address on your phone. Enter the separate code, check the account and approve only a TV you recognize.
 
+On Android 17 or newer, choose **Allow local network access** for a server on
+your home network, then allow **Nearby devices**. If Android stops asking,
+enable Nearby devices in Mariner’s app permissions and retry. After an upgrade,
+you can grant access while signed in or keep using downloads on mobile.
+
 | Device | APK to choose | Development command |
 |---|---|---|
 | Android phone or tablet | `mobile` | `./scripts/dev.sh` |
@@ -80,6 +85,9 @@ bash scripts/verify.sh --all     # Run the same checks as CI
 The apps use Kotlin, Jetpack Compose and Media3. The mobile and TV interfaces share networking, encrypted session storage, playback and design components. Mobile downloads use Room and WorkManager.
 
 [Architecture](docs/architecture.md) · [Decisions](.agents/decisions/README.md) · [Testing](docs/testing.md) · [Release guide](docs/release.md) · [Server API](https://github.com/mariner-hq/mariner/blob/main/openapi/spec.json)
+
+Release maintainers: follow [first enrollment](docs/release.md#first-enrollment-for-an-individual)
+before running `./scripts/release/setup.sh`. Building from source needs no release keys.
 
 ## Contributing
 

@@ -2,7 +2,9 @@
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
-gradle_bin :app-mobile:assembleRelease :app-tv:assemblePlaystoreRelease :app-tv:assembleAmazonRelease
+gradle_bin :app-mobile:assembleRelease :app-tv:assemblePlaystoreRelease :app-tv:assembleAmazonRelease \
+    :app-mobile:bundleRelease :app-tv:bundlePlaystoreRelease
+python3 -B scripts/release/bundles.py check
 for store in playstore amazon; do
     variant="${store}Release"
     manifests="app-tv/build/intermediates/merged_manifests/$variant"

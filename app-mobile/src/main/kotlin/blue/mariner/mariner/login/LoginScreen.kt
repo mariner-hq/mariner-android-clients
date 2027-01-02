@@ -36,6 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import blue.mariner.mariner.core.design.LocalMarinerThemeSnapshot
 import blue.mariner.mariner.core.design.MarinerPalette
 import blue.mariner.mariner.core.design.MarinerSpacing
+import blue.mariner.mariner.localServerAccess
 import kotlinx.coroutines.flow.collect
 
 @Composable
@@ -48,6 +49,7 @@ fun LoginRoute(
     viewModel: LoginViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val access = localServerAccess(state.serverAddress)
     LoginScreen(
         state = state,
         sessionNotice = sessionNotice,
@@ -66,7 +68,7 @@ fun LoginRoute(
             onClearSessionNotice()
             viewModel.onPasswordChange(it)
         },
-        onConnect = viewModel::submit,
+        onConnect = { access.connect(viewModel::submit) },
         onContinueFromServer = viewModel::onContinueFromServer,
         onReturnToServer = viewModel::onReturnToServer
     )

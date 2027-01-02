@@ -615,6 +615,10 @@
     <string name="home_title">Accueil</string>
     <string name="home_unknownTitle">Sans titre</string>
     <string name="home_upNext">À suivre</string>
+    <string name="localNetwork_allow">Autoriser l’accès au réseau local</string>
+    <string name="localNetwork_cancel">Annuler</string>
+    <string name="localNetwork_denied">L’accès local est désactivé. Réessayez ou autorisez les appareils à proximité dans les paramètres de Mariner, puis reconnectez-vous.</string>
+    <string name="localNetwork_rationale">Mariner a besoin de l’autorisation « Appareils à proximité » pour se connecter à votre serveur sur ce réseau.</string>
     <string name="login_changeServer">Changer de serveur</string>
     <string name="login_cleartextWarning">Connexion via HTTP non chiffré. Les identifiants sont envoyés sans chiffrement.</string>
     <string name="login_connect">Se connecter</string>

@@ -7,6 +7,7 @@ from pathlib import Path
 NAME = "{http://schemas.android.com/apk/res/android}name"
 EXPECTED = {
     "permission": {
+        "android.permission.ACCESS_LOCAL_NETWORK",
         "android.permission.ACCESS_NETWORK_STATE",
         "android.permission.INTERNET",
         "android.permission.WAKE_LOCK",

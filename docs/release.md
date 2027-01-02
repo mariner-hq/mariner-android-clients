@@ -4,8 +4,10 @@
 
 Ordinary pushes to `main` run **Verify**. They never tag or publish a build.
 The [Release Android workflow](https://github.com/mariner-hq/mariner-android-clients/actions/workflows/release.yml)
-publishes three installable APKs and `SHA256SUMS` to GitHub Releases. Store
-uploads are separate.
+publishes three installable APKs, `SHA256SUMS`, `SIGNING-CERTIFICATE.txt`
+and a CycloneDX 1.6 `SBOM.cdx.json` covering the three resolved Gradle runtime
+graphs. The inventory excludes build tools and does not audit embedded code.
+Signed Play bundles are delivered separately for Console upload.
 
 1. In `gradle.properties`, set `mariner.versionName` (without `v`) and
    increase `mariner.versionCode` above every previous upload for both app
@@ -23,19 +25,82 @@ The equivalent manual commands are:
 
 ```sh
 gh workflow run release.yml --ref main -f tag=v1.0.0-rc.1 -f publish=false
+# After provisioning: approve signing, discard signed files, no publication.
+gh workflow run release.yml --ref main -f tag=v1.0.0-rc.1 -f production_rehearsal=true
 # Only after sign-off:
 gh workflow run release.yml --ref main -f tag=v1.0.0-rc.1 -f publish=true
 ```
 
 The workflow checks the `main` SHA before verification and before publishing.
-It stages the verified unsigned APKs for one day. A separate job signs them,
-checks the certificate and retains signed artifacts for seven days. Only
+It stages unsigned APKs, unsigned bundles and the inventory for one day.
+Treat these Actions artifacts as public. A separate approved job signs
+the builds and checks both certificates. For publication it retains the
+signed APKs for seven days and encrypted Play uploads for 30 days. Only
 the final job can write repository contents. It checks hashes, creates
 the tag on manual publication, verifies the tag target, uploads all assets
 to a draft and then publishes it. RCs are prereleases and never become
 Latest. If `main` moves, start a new run for the reviewed tip. If a tag or
 draft already exists, inspect its exact commit and assets before recovery.
 Never move a published tag or overwrite its downloads.
+
+## First enrollment for an individual
+
+Run `./scripts/release/setup.sh` on a trusted local machine with JDK 25,
+OpenSSL 3, Python 3 and authenticated GitHub CLI access. Mount two separate
+encrypted backup drives. Store three distinct random printable ASCII passwords
+(at least 32 characters each) in a password manager. The script creates or
+checks `~/.local/share/mariner-android-signing`, verifies both copies byte
+for byte and requests confirmation before provisioning GitHub. Verify that
+the backup paths really are on separate media. Retain the fingerprints
+independently. To recover, restore the complete directory and passwords;
+never generate replacement keys to work around a failed restore.
+
+1. Register a [personal Play account](https://play.google.com/console/signup),
+   complete identity and device verification and create separate listings
+   for `blue.mariner.mariner` and `blue.mariner.mariner.tv`. Domain ownership
+   alone does not register either ID. Check both package and signer registrations
+   under [Android developer verification](https://developer.android.com/developer-verification/guides/google-play-console).
+2. During [Play App Signing](https://developer.android.com/studio/publish/app-signing)
+   enrollment use Play's encrypted import instructions for `distribution.p12`
+   (alias `distribution`) for both packages. Register `upload.pem` as the
+   separate upload certificate. Compare both fingerprints in each listing
+   before submitting. Opt the TV listing into Android TV review.
+3. Use closed testing for both listings. New personal accounts require
+   [12 continuously opted-in testers for 14 days](https://support.google.com/googleplay/android-developer/answer/14151465)
+   before applying for production access. Approval is separate.
+4. Register at the [Amazon console](https://developer.amazon.com/apps-and-games/console),
+   verify identity and submit the Amazon APK for Fire OS TV devices. Check
+   target SDK acceptance with Amazon and test through Live App Testing.
+   [Amazon re-signs APKs](https://developer.amazon.com/docs/app-submission/understanding-submission).
+   Record the delivered fingerprint. The shared TV package cannot update in
+   place across different signers. Test same-channel upgrades. Vega OS needs
+   a different application format.
+5. For each store, provide screenshots, TV art as applicable, privacy policy,
+   audience, rating, disclosures, markets, and a working HTTPS demo server
+   with reviewer instructions. First submissions and review remain manual.
+   Never use personal account passwords as reviewer credentials.
+
+### Retrieve a tagged delivery
+
+Use the successful publish run ID and matching tag. Verify GitHub provenance
+before decrypting: anyone with the public recipient certificate can seal a file.
+Retain an offline copy before the Actions retention period expires.
+
+```sh
+tag=v1.0.0-rc.1
+repo=mariner-hq/mariner-android-clients
+keys="$HOME/.local/share/mariner-android-signing"
+gh run download "$RUN_ID" -R "$repo" -n encrypted-play-uploads
+gh attestation verify "play-$tag.cms" -R "$repo" --source-ref "refs/tags/$tag" # tag push
+python3 -B scripts/release/store_archive.py open "$tag" "play-$tag.cms" \
+  "$keys/archive.pem" "$keys/archive.key" "$HOME/play-$tag"
+(cd "$HOME/play-$tag" && sha256sum --strict -c SHA256SUMS)
+```
+
+For manual dispatch use `--source-ref refs/heads/main` instead. Check the
+attested commit against the release tag. Compare `keytool -printcert -jarfile`
+on each AAB with the saved upload fingerprint. Submit the mobile and Play TV
+AABs to their respective listings, and the GitHub Amazon APK to Amazon.
 
 ## Store targets
 
@@ -63,12 +128,16 @@ require reviewer approval. Configure these values there, never in source:
 | Secret | `ANDROID_KEY_ALIAS` | Release key alias |
 | Secret | `ANDROID_KEY_PASSWORD` | Private key password |
 | Variable | `ANDROID_CERT_SHA256` | SHA-256 fingerprint from the trusted signing certificate, with or without colons |
+| Secrets | `PLAY_KEYSTORE_BASE64`, `PLAY_STORE_PASSWORD`, `PLAY_KEY_ALIAS`, `PLAY_KEY_PASSWORD` | Separate Play upload keystore and credentials |
+| Variable | `PLAY_CERT_SHA256` | Upload certificate fingerprint |
+| Variable | `STORE_RECIPIENT_CERT_BASE64` | Base64 of the public RSA `archive.pem`; keep `archive.key` offline |
 
 Use the established distribution key for upgrades. For a first release,
 record ownership and keep an encrypted offline backup before provisioning
 the environment. The workflow never generates a production identity.
 Missing credentials or an unexpected signer stop publication. To verify a
-download, fetch all three APKs and the checksum file into one directory:
+download, fetch all three APKs, the SBOM, certificate text and checksum file
+into one directory:
 
 ```sh
 sha256sum --strict -c SHA256SUMS
@@ -84,10 +153,15 @@ fingerprint. The Play upload key and Play-managed app signing key may differ.
   properties file; local signing state must not be written into tracked build
   files.
 - `scripts/verify/release-build.sh` builds unsigned release artifacts for
-  mobile and both TV flavors. Store upload signing is a separate local step.
+  mobile and both TV flavors, including the two Play bundles.
 
 ## Privacy and permissions
 
+- On Android 17 and later, test LAN server connection after granting,
+  denying and revoking local-network permission. Check that Internet-only
+  sign-in and existing mobile downloads remain usable without that grant.
+- Check the named TV banner and launcher icon in each storefront. On Fire TV,
+  test system media buttons, audio interruptions, seeking and cleanup on Back.
 - Both TV release manifests are checked against `scripts/verify/tv-manifest.py`.
   Review each changed permission, provider, startup initializer, receiver or
   service with its owning feature. Offline downloads, Room and WorkManager

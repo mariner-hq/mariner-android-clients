@@ -15,6 +15,17 @@ internal sealed class TvPlaybackAttemptException : Exception() {
     class PlaylistTimeout : TvPlaybackAttemptException()
 }
 
+internal fun Context.tvPlaybackFailure(status: Int?): String = getString(
+    when (status) {
+        404, 416 -> R.string.tvPlayback_errorUnavailable
+        422 -> R.string.tvPlayback_errorNotPlayable
+        else -> R.string.tvPlayback_errorMessage
+    }
+)
+
+internal fun Context.tvAttemptFailure(audioFailure: Boolean, message: String): String =
+    if (audioFailure) getString(R.string.nativePlayer_audioFailed) else message
+
 internal suspend fun runPlaybackAttempt(
     context: Context,
     errors: TvErrorMessages,

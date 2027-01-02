@@ -87,6 +87,8 @@ fun MarinerRoot(
                     onRetryMaintenanceNotice = viewModel::retryMaintenance
                 )
                 is AppUiState.SignedIn -> Column(modifier = Modifier.fillMaxSize()) {
+                    val server by viewModel.activeServer.collectAsStateWithLifecycle(null)
+                    server?.let { localServerAccess(it, signedIn = true) }
                     current.noticeMessage?.let { message ->
                         SignedInNoticeBanner(
                             message = message,

@@ -19,6 +19,10 @@
     <string name="builtinThemes_turtleName">Tartaruga</string>
     <string name="builtinThemes_vaporwaveDescription">Rosa e ciano neon sobre um fundo violeta escuro.</string>
     <string name="builtinThemes_vaporwaveName">Luzes de neon</string>
+    <string name="localNetwork_allow">Permitir acesso à rede local</string>
+    <string name="localNetwork_cancel">Cancelar</string>
+    <string name="localNetwork_denied">O acesso local está desativado. Tente novamente ou permita Dispositivos próximos nas configurações do Mariner e conecte-se novamente.</string>
+    <string name="localNetwork_rationale">O Mariner precisa da permissão Dispositivos próximos para se conectar ao seu servidor nesta rede.</string>
     <string name="nativePlayer_audio">Áudio</string>
     <string name="nativePlayer_audioDescription">Audiodescrição</string>
     <string name="nativePlayer_audioFailed">Não foi possível iniciar o áudio selecionado. Tente novamente ou reabra o vídeo para restaurar a faixa original.</string>
