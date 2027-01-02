@@ -25,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import mockwebserver3.MockResponse
@@ -332,9 +333,14 @@ internal class ItemWatchedTest : DetailScreenFixture() {
         val current = model
         val visible = launch(start = CoroutineStart.UNDISPATCHED) { current.show(item.id) {} }
         assertTrue(status.busy)
+        assertEquals(1, reads)
         bus.signal(setOf(ViewerInvalidationTarget.Home))
+        runCurrent()
+        assertEquals(1, reads)
         gate.complete(Unit)
-        current.uiState.awaitState { it.watched?.completed == true }
+        // Drain the Back refresh without advancing to the next scheduled poll.
+        runCurrent()
+        assertTrue(status.completed)
         assertEquals(2, reads)
         assertEquals(listOf(item.id), gateway.itemRequests)
         visible.cancel()
